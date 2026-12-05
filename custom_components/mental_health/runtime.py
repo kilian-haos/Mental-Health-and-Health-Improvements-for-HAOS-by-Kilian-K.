@@ -32,6 +32,7 @@ from .const import (
     STORE_PERSON, VERSION, signal_entities, signal_hub, signal_person,
 )
 from .i18n import system_lang, tr
+from .logic import braindump as BD
 from .logic import permissions as PM
 from .logic import weight as WT
 from .logic.birthday import family_next, family_today
@@ -45,7 +46,7 @@ from .logic.sleep.sources import (
     prob_value,
 )
 from .logic.analysis import health_score as HS
-from .notifier import LATER_RE, Notifier, parse_tag, slugify
+from .notifier import DUMP_ACTION_RE, LATER_RE, Notifier, parse_tag, slugify
 from .person import Clock, Person, analysis, weight_card
 from .storage import (
     Locked, PersonVault, decrypt_model, encrypt_model, migrate_config, migrate_model_store, migrate_person_store,
@@ -132,6 +133,8 @@ class MHRuntime:
             "requests": dict(raw.get("requests") or {}),
             "notices": dict(raw.get("notices") or {}),
         }
+        if int(raw.get("rev") or 1) < 2 and self.config["settings"].get("late_entry") == "day_end":
+            self.config["settings"]["late_entry"] = "next_morning"   # 1.3.0: Vortag am Morgen nachtragen
         self.backup_info = dict(raw.get("backup_info") or {})
         self.keyring = Keyring(await self.key_store.async_load())
         for pid in self.config["persons"]:
@@ -184,7 +187,8 @@ class MHRuntime:
     # ================================================================ Speichern
     def _config_data(self) -> dict:
         return {"persons": self.config["persons"], "settings": self.config["settings"],
-                "requests": self.config["requests"], "notices": self.config.get("notices") or {}, "backup_info": self.backup_info}
+                "requests": self.config["requests"], "notices": self.config.get("notices") or {}, "backup_info": self.backup_info,
+                "rev": 2}
 
     def _model_data(self, p: Person) -> dict:
         return {
@@ -824,12 +828,69 @@ class MHRuntime:
                 self._finalize_night(p, clock)
                 self.mark_changed(pid)
             await self._schedule_person(p, clock)
+        await self._dump_reminders(clock)
         if minute // 5 != self._last_tick_min // 5:
             self.recompute_all()
         if clock.now.weekday() == 6 and clock.now.hour == 19 and self._weekly_sent != clock.today:
             self._weekly_sent = clock.today
             await self._weekly(clock)
         self._last_tick_min = minute
+
+    async def _dump_reminders(self, clock: Clock) -> None:
+        """Brain dump reminders: due ones are sent once (the schedule holds no texts)."""
+        for p in list(self.persons.values()):
+            due = []
+            for iid, at in list(p.vault.reminders.items()):
+                try:
+                    t = dt_util.parse_datetime(at)
+                except ValueError:
+                    t = None
+                if t is not None and t.tzinfo is None:
+                    t = t.replace(tzinfo=clock.now.tzinfo)
+                if t is None or t <= clock.now:
+                    due.append(iid)
+            if not due:
+                continue
+            rem = dict(p.vault.reminders)
+            for iid in due:
+                rem.pop(iid, None)
+            p.vault.set_reminders(rem)
+            text = {}
+            if p.vault.tek is not None:                  # Text nur, wenn lesbar (ohne PIN oder entsperrt)
+                try:
+                    items = p.vault.get_dump()
+                    for iid in due:
+                        try:
+                            node = BD.find(items, iid)[0]
+                        except BD.DumpError:
+                            continue
+                        text[iid] = node["text"]
+                        node["remind_at"] = None
+                    p.vault.set_dump(items)
+                    p.vault.set_reminders({k: v for k, v in p.vault.reminders.items() if k not in due})
+                except Locked:
+                    text = {}
+            self.save_person(p.pid)
+            if p.profile["targets"] and p.mod("brain_dump"):
+                for iid in due:
+                    await self.send_dump_reminder(p, iid, text.get(iid))
+            self.mark_changed(p.pid)
+
+    async def send_dump_reminder(self, p: Person, iid: str, text: str | None) -> int:
+        url = f"/{PANEL_URL_PATH}?view=dump"
+
+        def actions(idx: int) -> list[dict]:
+            acts = [{"action": "URI", "title": self.t("n_action_open"), "uri": url},
+                    {"action": f"MH_DLATER_{p.pid}_{iid}", "title": self.t("n_action_dlater")}]
+            if text is not None:
+                acts.insert(1, {"action": f"MH_DDONE_{p.pid}_{iid}", "title": self.t("n_action_ddone")})
+            return acts
+        nt = p.profile["notify"]
+        return await self.notifier.send(
+            p.pid, f"dump{iid}", p.profile["targets"], title=self.t("n_dump_title"),
+            message=text or self.t("n_dump_msg"), persist=False, importance=nt.get("importance") or "high",
+            ios_level=nt.get("ios_level") or "time-sensitive", channel=self.t("n_dump_channel"), actions_for=actions,
+            alert=True)
 
     def _other_in_bed(self, pid: str) -> Callable[[str], list[float] | None]:
         def fn(source_id: str) -> list[float] | None:
@@ -1115,7 +1176,12 @@ class MHRuntime:
 
     @callback
     def _on_action(self, event: Event) -> None:
-        m = LATER_RE.match(str(event.data.get("action") or ""))
+        action = str(event.data.get("action") or "")
+        d = DUMP_ACTION_RE.match(action)
+        if d:
+            self._on_dump_action(d.group(1), d.group(2), d.group(3))
+            return
+        m = LATER_RE.match(action)
         if not m:
             return
         pid, slot, idx = m.group(1), m.group(2), int(m.group(3))
@@ -1135,6 +1201,32 @@ class MHRuntime:
             if self.window_open(pid, slot):
                 await self.send_checkin(p, slot, only_index=idx)
         async_call_later(self.hass, 600, later)
+
+    def _on_dump_action(self, kind: str, pid: str, iid: str) -> None:
+        """'Later (1 h)' works without the text key (only the schedule changes); 'Done' needs it."""
+        p = self.persons.get(pid)
+        if p is None:
+            return
+        now = self.clock().now
+        if kind == "DLATER":
+            at = (now + timedelta(hours=1)).replace(second=0, microsecond=0)
+            if p.vault.tek is not None:
+                try:
+                    items = p.vault.get_dump()
+                    BD.set_remind(items, iid, at.strftime("%Y-%m-%dT%H:%M"))
+                    p.vault.set_dump(items)
+                except (Locked, BD.DumpError):
+                    pass
+            p.vault.set_reminders({**p.vault.reminders, iid: at.isoformat()})
+        elif kind == "DDONE" and p.vault.tek is not None:
+            try:
+                items = p.vault.get_dump()
+                BD.set_done(items, iid, True, now.isoformat())
+                p.vault.set_dump(items)
+            except (Locked, BD.DumpError):
+                return
+        self.save_person(pid)
+        self.mark_changed(pid)
 
     async def async_request_setup(self, user: Any) -> dict:
         uid = getattr(user, "id", None)
@@ -1162,6 +1254,21 @@ class MHRuntime:
         return {"ok": True, "sent": True, "next": now + cooldown}
 
     # ================================================================ Check-ins (Websocket)
+    def late_options(self, p: Person, clock: Clock) -> list[dict]:
+        """Yesterday's check-ins that are still missing and may be filled in now (shown on Today in the morning)."""
+        out = []
+        day = clock.today - timedelta(days=1)
+        if p.paused_on(day):
+            return out
+        n = p.day_numbers(day)
+        for slot in (EVENING, MORNING):
+            if n.get(slot[0]) or (n.get("status") or {}).get(slot) == "done":
+                continue
+            allowed, _late = manual_allowed(slot, clock.now, day, clock.today, self.time_rules())
+            if allowed:
+                out.append({"day": day.isoformat(), "slot": slot})
+        return out
+
     def time_rules(self) -> TimeRules:
         return TimeRules(parse_hhmm(self.settings["evening_from"], "14:00"), parse_hhmm(self.settings["morning_until"], "14:00"),
                          self.settings["late_entry"])
@@ -1588,7 +1695,7 @@ class MHRuntime:
             "goals": derived.get("goals") or [], "on_this_day": derived.get("on_this_day") or [],
             "jar": derived.get("jar"), "locked_analysis": p.vault.tek is None,
             "missing": p.missing_profile(), "paused": p.paused_on(today), "pause": p.profile.get("pause"),
-            "dump": p.dump_preview(),
+            "dump": p.dump_preview(today), "late": self.late_options(p, clock),
         }
 
     def family_k(self) -> int:

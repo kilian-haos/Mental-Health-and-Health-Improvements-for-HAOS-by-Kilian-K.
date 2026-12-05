@@ -647,10 +647,12 @@ async def ws_llm(hass: HomeAssistant, connection: Any, msg: dict) -> None:
 
 
 # ============================================================ Brain Dump (nur die Person selbst)
-def _dump_result(p: Any) -> dict:
+def _dump_result(rt: Any, p: Any) -> dict:
     from .logic import braindump as BD
     items = p.vault.get_dump()
-    return {"items": items, "preview": BD.preview(items)}
+    clock = rt.clock()
+    return {"items": items, "preview": BD.preview(items, clock.today), "today": clock.today.isoformat(),
+            "now": clock.now.strftime("%Y-%m-%dT%H:%M")}
 
 
 @_cmd({vol.Required("type"): f"{DOMAIN}/dump"})
@@ -660,13 +662,15 @@ def ws_dump(hass: HomeAssistant, connection: Any, msg: dict) -> None:
     if not p:
         return
     try:
-        connection.send_result(msg["id"], _dump_result(p))
+        connection.send_result(msg["id"], _dump_result(rt, p))
     except Locked:
         connection.send_error(msg["id"], ERR_LOCKED, "Locked")
 
 
 @_cmd({vol.Required("type"): f"{DOMAIN}/dump_op",
-       vol.Required("op"): vol.In(["add", "toggle", "edit", "delete", "move", "step"]),
+       vol.Required("op"): vol.In(["add", "toggle", "edit", "delete", "move", "step", "state", "remind"]),
+       vol.Optional("state"): vol.In(["open", "doing", "later"]), vol.Optional("until"): vol.Any(str, None),
+       vol.Optional("at"): vol.Any(str, None),
        vol.Optional("item_id"): str, vol.Optional("parent_id"): vol.Any(str, None), vol.Optional("texts"): [str],
        vol.Optional("text"): str, vol.Optional("done"): bool, vol.Optional("index"): int,
        vol.Optional("direction"): vol.In(["up", "down", "indent", "outdent"])})
@@ -694,6 +698,10 @@ def ws_dump_op(hass: HomeAssistant, connection: Any, msg: dict) -> None:
             BD.move(items, msg["item_id"], msg.get("parent_id"), int(msg.get("index") or 0))
         elif op == "step":
             BD.step(items, msg["item_id"], msg.get("direction") or "up")
+        elif op == "state":
+            BD.set_state(items, msg["item_id"], msg.get("state") or "open", msg.get("until"))
+        elif op == "remind":
+            BD.set_remind(items, msg["item_id"], msg.get("at"))
         p.vault.set_dump(items)
     except Locked:
         connection.send_error(msg["id"], ERR_LOCKED, "Locked")
@@ -703,7 +711,7 @@ def ws_dump_op(hass: HomeAssistant, connection: Any, msg: dict) -> None:
         return
     rt.save_person(p.pid)
     rt.mark_changed(p.pid)
-    connection.send_result(msg["id"], _dump_result(p))
+    connection.send_result(msg["id"], _dump_result(rt, p))
 
 
 # ============================================================ Admin

@@ -6,7 +6,7 @@
 const SELF_URL = import.meta.url;
 (() => {
 if (window.__MH) return;
-const VERSION = "1.2.0";
+const VERSION = "1.3.0";
 const DOMAIN = "mental_health";
 const PANEL = "/mental-health";
 
@@ -541,6 +541,28 @@ function toast(root, text) {
   el._t = setTimeout(() => el.classList.remove("show"), 2400);
 }
 
+/* Tippt gerade jemand? (auch in verschachtelten Shadow-DOMs, z. B. im Check-in)
+   Live-Aktualisierungen warten dann, sonst wären Eingaben plötzlich weg. */
+function isEditing(root) {
+  let a = root && root.activeElement;
+  while (a && a.shadowRoot && a.shadowRoot.activeElement) a = a.shadowRoot.activeElement;
+  if (a && (a.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))) return true;
+  const ci = root && root.querySelector && root.querySelector("mh-checkin");
+  return !!(ci && ci.dirty);
+}
+/* fn erst ausführen, wenn niemand mehr tippt (prüft alle 2 s erneut) */
+function whenIdle(host, root, fn) {
+  clearTimeout(host._idleT);
+  const run = () => { if (isEditing(root)) { host._idleT = setTimeout(run, 2000); return; } fn(); };
+  run();
+}
+/* Eingaben mit data-keep über ein Neuzeichnen retten */
+function keepInputs(root) {
+  const vals = {};
+  if (root) root.querySelectorAll("[data-keep]").forEach((el) => { if (el.value) vals[el.dataset.keep] = el.value; });
+  return (after) => { if (!after) return; Object.entries(vals).forEach(([k, v]) => { const el = after.querySelector(`[data-keep="${k}"]`); if (el && !el.value) el.value = v; }); };
+}
+
 function shake(el) {
   if (!el) return;
   el.classList.remove("shake");
@@ -603,6 +625,7 @@ class MHCheckin extends HTMLElement {
     this.values = Object.assign({}, this.form.existing || {}, this.form.draft || {});
     this._err = {};
     this._dump = null;
+    this.dirty = false;
     this.render();
   }
   unlock() {
@@ -614,6 +637,7 @@ class MHCheckin extends HTMLElement {
     } });
   }
   _draft() {
+    this.dirty = true;
     clearTimeout(this._dt);
     this._dt = setTimeout(() => {
       const data = Object.assign({}, this.values);
@@ -999,6 +1023,7 @@ class MHCheckin extends HTMLElement {
         return;
       }
       clearTimeout(this._dt);
+      this.dirty = false;
       this.dispatchEvent(new CustomEvent("mh-saved", { detail: res, bubbles: true, composed: true }));
     } catch (e) {
       btn.disabled = false;
@@ -1043,7 +1068,11 @@ class MHBase extends HTMLElement {
   disconnectedCallback() { if (this._unsub) { this._unsub.then((u) => u && u()).catch(() => {}); this._unsub = null; } }
   _subscribe() {
     if (this._unsub || !this._hass || !this._hass.connection) return;
-    this._unsub = this.api.subscribe(() => { clearTimeout(this._rt); this._rt = setTimeout(() => this.refresh(true), 400); }).catch(() => null);
+    this._unsub = this.api.subscribe((ev) => {
+      if (ev && ev.type === "family" && !this.usesFamily) return;      // Änderung bei jemand anderem
+      clearTimeout(this._rt);
+      this._rt = setTimeout(() => whenIdle(this, this.shadowRoot, () => this.refresh(true)), 400);
+    }).catch(() => null);
   }
   frame(inner) {
     const title = this._config.title;
@@ -1082,6 +1111,7 @@ class MHBase extends HTMLElement {
     }
   }
   get needsPerson() { return true; }
+  get usesFamily() { return false; }
   get compact() { return !!this._config.compact; }
   openPanel(q) { history.pushState(null, "", PANEL + (q || "")); window.dispatchEvent(new CustomEvent("location-changed")); }
   getCardSize() { return 4; }
@@ -1162,6 +1192,7 @@ class PersonCard extends MHBase {
 
 class FamilyCard extends MHBase {
   get needsPerson() { return false; }
+  get usesFamily() { return true; }
   async load() {
     const f = await this.api.call("family");
     const L = (k, v) => this.t(k, v), lang = this.lang;
@@ -1297,6 +1328,7 @@ class MoodChartCard extends MHBase {
 
 class BirthdayCard extends MHBase {
   get needsPerson() { return false; }
+  get usesFamily() { return true; }
   async load() {
     const f = await this.api.call("family");
     const L = (k, v) => this.t(k, v);
@@ -1401,6 +1433,7 @@ function loadPanel() {
 
 window.__MH = { VERSION, DOMAIN, PANEL, I18N, tr, langOf, normLang, esc, clamp, reduced, fmtNum, fmtTime, fmtDate, fmtDur, sign,
   moodEmoji, moodColor, toneColor, WEATHER, CSS, Api, ring, lineChart, smooth, attachTips, countUp, confetti, toast, shake,
-  pinDialog, weightTile, protectHtml, nightRow, previewHtml, bindPreview, lsGet, lsSet, MHBase, MHCheckin, loadPanel, ssGet, ssSet };
+  pinDialog, weightTile, protectHtml, nightRow, previewHtml, bindPreview, lsGet, lsSet, MHBase, MHCheckin, loadPanel, ssGet, ssSet,
+  isEditing, whenIdle, keepInputs };
 console.info(`%c Mental Health %c ${VERSION} `, "background:#2fd6b0;color:#04130f;border-radius:4px 0 0 4px;padding:2px 6px", "background:#17181c;color:#2fd6b0;border-radius:0 4px 4px 0;padding:2px 6px");
 })();

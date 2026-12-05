@@ -311,7 +311,7 @@ def _goals_review(raw: Any, ids: set[str]) -> dict | None:
 class TimeRules:
     evening_from: time = time(14, 0)
     morning_until: time = time(14, 0)
-    late_entry: str = "day_end"      # none | day_end | 3_days
+    late_entry: str = "next_morning"  # none | day_end | next_morning | 3_days
 
 
 def manual_allowed(slot: str, now_local: datetime, day: date, today: date, rules: TimeRules) -> tuple[bool, bool]:
@@ -330,6 +330,9 @@ def manual_allowed(slot: str, now_local: datetime, day: date, today: date, rules
             return (rules.late_entry != "none"), True
     age = (today - day).days
     if rules.late_entry == "3_days" and age <= 3:
+        return True, True
+    if rules.late_entry == "next_morning" and age == 1 and now_local.time() < rules.morning_until:
+        # der Vortag lässt sich am nächsten Morgen noch nachtragen (bis „Morgen-Eintrag bis“)
         return True, True
     return False, False
 

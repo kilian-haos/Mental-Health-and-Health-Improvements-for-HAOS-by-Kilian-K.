@@ -5,7 +5,7 @@ DOMAIN = "mental_health"
 NAME = "Mental Health and Health Improvements for HAOS by Kilian K."
 SHORT_NAME = "Mental Health"
 MANUFACTURER = "Kilian K."
-VERSION = "1.2.0"
+VERSION = "1.3.0"
 
 # Plattformen (als Strings, damit die reine Logik ohne HA importierbar bleibt)
 PLATFORMS = ["sensor", "binary_sensor", "switch", "button", "select"]
@@ -58,7 +58,7 @@ DEFAULT_WINDOW_MIN = 60
 DEFAULT_REMIND_MIN = 15
 DEFAULT_SLEEP_GAP_MIN = 20              # „Abstand zum Schlaf“
 DEFAULT_NIGHTLY = "03:30"
-DEFAULT_LATE_ENTRY = "day_end"          # none | day_end | 3_days
+DEFAULT_LATE_ENTRY = "next_morning"     # none | day_end | next_morning | 3_days
 DEFAULT_PIN_SESSION_MIN = 30
 DEFAULT_FAMILY_K = 3
 DEFAULT_LOW_MOOD_DAYS = 3

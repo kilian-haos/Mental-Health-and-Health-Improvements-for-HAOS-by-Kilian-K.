@@ -119,7 +119,7 @@ const click = (page, sel, i = 0) => page.evaluate(`(() => { const l = (${deep})(
     const drafts = await page.evaluate(() => window.__calls.filter((c) => c.type === "mental_health/draft").length);
     check(`${lang} checkin: Entwurf serverseitig`, drafts >= 0);
     // Brain-Dump-Vorschau + Unterseite
-    check(`${lang} dump: Vorschau 2 älteste + 2 neueste`, (await count(page, ".dprev")) === 4);
+    check(`${lang} dump: Vorschau mit „Bin dran“`, (await count(page, ".dprev")) === 4 && (await count(page, ".dprev .dot.doing")) === 1);
     await click(page, '[data-act="dump"]');
     await page.waitForTimeout(700);
     check(`${lang} dump: Unterseite`, (await count(page, ".dumppage .dnode")) >= 4);
@@ -140,11 +140,87 @@ const click = (page, sel, i = 0) => page.evaluate(`(() => { const l = (${deep})(
     await click(page, ".dshowdone");
     await page.waitForTimeout(300);
     check(`${lang} dump: Erledigte einblenden`, (await count(page, ".dumppage .drow.done")) >= 2);
+    // Bin dran / Später / Erinnern
+    check(`${lang} dump: Bin-dran-Abzeichen`, (await count(page, ".dbadge.doing")) === 1);
+    check(`${lang} dump: Später-Bereich`, (await count(page, ".dlater-h")) === 1 && (await count(page, ".dlaterbox.open")) === 0);
+    const lastOp = () => page.evaluate(() => { const c = window.__calls.filter((x) => x.type === "mental_health/dump_op"); return c[c.length - 1]; });
+    await click(page, '[data-pmenu="b"]');
+    await page.waitForTimeout(250);
+    await click(page, '[data-pop="doing"][data-id="b"]');
+    await page.waitForTimeout(400);
+    let op = await lastOp();
+    check(`${lang} dump: Bin dran gesetzt`, op.op === "state" && op.state === "doing" && op.item_id === "b" && (await count(page, ".dbadge.doing")) === 2, JSON.stringify(op));
+    await click(page, '[data-pmenu="c"]');
+    await page.waitForTimeout(250);
+    await click(page, '[data-pop="later"][data-id="c"]');
+    await page.waitForTimeout(350);
+    check(`${lang} dump: Später-Auswahl`, (await count(page, ".dpick [data-dlater]")) >= 3);
+    await click(page, '[data-dlater="tomorrow"][data-id="c"]');
+    await page.waitForTimeout(400);
+    op = await lastOp();
+    const tmr = await page.evaluate(() => { const d = new Date(); d.setDate(d.getDate() + 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; });
+    check(`${lang} dump: auf morgen verschoben`, op.op === "state" && op.state === "later" && op.until === tmr, JSON.stringify(op));
+    check(`${lang} dump: im Später-Bereich`, (await page.evaluate(`(${deep})(".dlater-h")[0].textContent`)).includes("2"));
+    await click(page, ".dlater-h");
+    await page.waitForTimeout(400);
+    check(`${lang} dump: Später-Bereich aufgeklappt`, (await count(page, ".dlaterbox.open")) === 1 && (await count(page, ".dbadge.later")) === 2);
+    await click(page, '[data-pmenu="b"]');
+    await page.waitForTimeout(250);
+    await click(page, '[data-pop="remind"][data-id="b"]');
+    await page.waitForTimeout(350);
+    await click(page, '[data-drem="morning"][data-id="b"]');
+    await page.waitForTimeout(400);
+    op = await lastOp();
+    check(`${lang} dump: Erinnerung morgen 09:00`, op.op === "remind" && op.at === `${tmr}T09:00` && (await count(page, ".dbadge.rem")) === 1, JSON.stringify(op));
+    // eigene Zeit: Datum + Uhrzeit
+    await click(page, '[data-pmenu="b"]');
+    await page.waitForTimeout(250);
+    await click(page, '[data-pop="remind"][data-id="b"]');
+    await page.waitForTimeout(350);
+    await page.evaluate(`(() => { const c = (${deep})('[data-dm="drem_b"] input'); c[0].focus(); })()`);
+    await page.keyboard.type("01012030");
+    await page.evaluate(`(() => { const t = (${deep})('[data-dremt="b"]')[0]; t.focus(); t.select(); })()`);
+    await page.keyboard.type("0815");
+    await click(page, '[data-dremok="b"]');
+    await page.waitForTimeout(400);
+    op = await lastOp();
+    check(`${lang} dump: eigene Erinnerungszeit`, op.op === "remind" && op.at === "2030-01-01T08:15", JSON.stringify(op));
+    // Suche (Groß/klein und Umlaute egal, findet auch Verschobenes)
+    await page.evaluate(`(() => { const i = (${deep})(".dsq")[0]; i.focus(); })()`);
+    await page.keyboard.type(T("arztin", "DOCTOR"));
+    await page.waitForTimeout(400);
+    check(`${lang} dump: Suche findet`, (await count(page, ".dumppage .dnode")) === 1 && (await text(page, ".dsearch .cnt")).includes("1"), await text(page, ".dsearch .cnt"));
+    check(`${lang} dump: Suchfeld behält Fokus`, await page.evaluate(`(() => { const i = (${deep})(".dsq")[0]; return i.getRootNode().activeElement === i; })()`));
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(300);
+    check(`${lang} dump: Suche zurückgesetzt`, (await count(page, ".dumppage .dnode")) >= 6);
+    // Live-Aktualisierung zerstört keine Eingabe
+    await page.evaluate(`(() => { const i = (${deep})(".pdin")[0]; i.focus(); })()`);
+    await page.keyboard.type("Halb getippt");
+    const dumpCalls = await page.evaluate(() => window.__calls.filter((c) => c.type === "mental_health/dump").length);
+    await page.evaluate(() => window.__push && window.__push({ type: "changed" }));
+    await page.waitForTimeout(1500);
+    check(`${lang} dump: kein Neuzeichnen beim Tippen`, (await page.evaluate(() => window.__calls.filter((c) => c.type === "mental_health/dump").length)) === dumpCalls
+      && (await page.evaluate(`(${deep})(".pdin")[0].value`)) === "Halb getippt");
+    await page.evaluate(`(${deep})(".pdin")[0].blur()`);
+    await page.waitForTimeout(2600);
+    check(`${lang} dump: Text bleibt nach Neuzeichnen`, (await page.evaluate(`(${deep})(".pdin")[0].value`)) === "Halb getippt");
     await page.screenshot({ path: path.join(OUT, `${lang}_dump_page.png`), fullPage: true });
     await click(page, ".dback");
     await page.waitForTimeout(500);
     check(`${lang} dump: zurück zu Heute`, (await count(page, ".dprev")) >= 1);
     check(`${lang} today: keine JS-Fehler`, errs.length === 0, errs.join(" ; "));
+    await ctx.close();
+
+    // Vortag am Morgen nachtragen
+    ({ page, ctx, errs } = await open(browser, `lang=${lang}&user=adult&tab=today&late=1`, DESK));
+    check(`${lang} late: Nachtragen angeboten`, (await count(page, ".late-row button[data-day]")) === 1);
+    await click(page, ".late-row button[data-day]");
+    await page.waitForTimeout(900);
+    const lf = await page.evaluate(() => window.__calls.filter((c) => c.type === "mental_health/form").map((c) => [c.slot, c.day]));
+    const yday = await page.evaluate(() => { const d = new Date(); d.setDate(d.getDate() - 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; });
+    check(`${lang} late: Formular für gestern Abend`, lf.some(([s, d]) => s === "evening" && d === yday), JSON.stringify(lf));
+    check(`${lang} late: keine JS-Fehler`, errs.length === 0, errs.join(" ; "));
     await ctx.close();
 
     // Morgen-Check-in mit Schlafkorrektur
@@ -492,6 +568,14 @@ const click = (page, sel, i = 0) => page.evaluate(`(() => { const l = (${deep})(
     check(`${lang} cards: Ringe`, (await count(page, "svg.ringsvg")) >= 3);
     check(`${lang} cards: customCards`, await page.evaluate(() => window.customCards.filter((c) => c.type.startsWith("mental-health")).length === 8));
     check(`${lang} cards: Strategie`, await page.evaluate(() => !!customElements.get("ll-strategy-dashboard-mental-health")));
+    await page.evaluate(`(() => { const t = (${deep})("mental-health-checkin-card [data-text]")[0] || (${deep})("[data-text]")[0]; t.focus(); })()`);
+    await page.keyboard.type("Ein ruhiger Tag");
+    await page.evaluate(`(${deep})("[data-text]")[0].blur()`);
+    const forms = await page.evaluate(() => window.__calls.filter((c) => c.type === "mental_health/form").length);
+    await page.evaluate(() => window.__push && window.__push({ type: "changed" }));
+    await page.waitForTimeout(2200);
+    check(`${lang} cards: Check-in-Text bleibt bei Live-Update`, (await page.evaluate(`(${deep})("[data-text]")[0].value`)) === "Ein ruhiger Tag"
+      && (await page.evaluate(() => window.__calls.filter((c) => c.type === "mental_health/form").length)) === forms);
     await page.screenshot({ path: path.join(OUT, `${lang}_cards.png`), fullPage: true });
     check(`${lang} cards: keine JS-Fehler`, errs.length === 0, errs.join(" ; "));
     await ctx.close();

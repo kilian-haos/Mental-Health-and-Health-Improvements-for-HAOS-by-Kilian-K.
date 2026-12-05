@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.3.0 – 2026-12-05
+
+- **Fixed: text you were typing disappeared.** Dashboard cards (also the check-in card) and the panel redrew themselves on every live update, about every 2 minutes while a bed sensor is active, and that wiped what you were typing. Now nothing is redrawn while you type or while a check-in has unsaved changes. Cards only reload for your own changes, and half-typed text in the brain dump survives a redraw.
+- **Brain dump**:
+  - **"I'm on it"** marks an item; it is shown first on "Today".
+  - **Later** puts an item off (tomorrow, next week, a date or open-ended). Put-off items move to their own fold-out section and come back by themselves on their date.
+  - **Reminders** for single items (in 1 hour, today 18:00, tomorrow 09:00 or any date and time). The notification has "Open", "Done" and "Later (1 h)". The schedule is stored without text; while the PIN locks your texts, the notification only says that there is a reminder.
+  - **Search**: case and accents don't matter, every word must match, and put-off and done items are found too. Matches are highlighted.
+- **Fill in yesterday in the morning**: a new and now default rule "until the next morning" lets you fill in yesterday until "morning entry until". "Today" shows a button for each missing check-in from yesterday. The old default "until the end of the day" was switched over once; all other choices are kept.
+
 ## 1.2.0 – 2026-11-14
 
 - **Every area behind the code**: with a personal PIN, Today, Insights, History, Family, Profile and Admin stay locked until a code is entered (checked on the server, not only in the panel).

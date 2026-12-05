@@ -22,6 +22,7 @@ from .const import NOTIFY_TAG, PANEL_URL_PATH, RESEND_MAX_PER_WINDOW, RESEND_MIN
 _LOGGER = logging.getLogger(__name__)
 TAG_RE = re.compile(r"^mh_([A-Za-z0-9]+)_(morning|evening|test|weekly)_(\d+)$")
 LATER_RE = re.compile(r"^MH_LATER_([A-Za-z0-9]+)_(morning|evening)_(\d+)$")
+DUMP_ACTION_RE = re.compile(r"^MH_(DLATER|DDONE)_([A-Za-z0-9]+)_([A-Za-z0-9]+)$")
 
 
 def slugify(text: str) -> str:
@@ -41,6 +42,8 @@ def parse_tag(tag: Any) -> tuple[str, str, int] | None:
 
 
 def deep_link(kind: str) -> str:
+    if kind.startswith("dump"):
+        return f"/{PANEL_URL_PATH}?view=dump"
     return f"/{PANEL_URL_PATH}?checkin={kind}" if kind in ("morning", "evening") else f"/{PANEL_URL_PATH}"
 
 

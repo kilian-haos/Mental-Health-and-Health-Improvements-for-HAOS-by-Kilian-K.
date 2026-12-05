@@ -197,7 +197,7 @@ def normalize_settings(raw: dict | None) -> dict:
         elif k == "low_mood_max":
             s[k] = int(_num(v, 1, 6, DEFAULT_LOW_MOOD_MAX))
         elif k == "late_entry":
-            s[k] = v if v in ("none", "day_end", "3_days") else DEFAULT_LATE_ENTRY
+            s[k] = v if v in ("none", "day_end", "next_morning", "3_days") else DEFAULT_LATE_ENTRY
         elif k == "weekly_report":
             s[k] = bool(v)
         elif k in ("workday_entity", "weather_entity", "daylight_entity"):
@@ -265,6 +265,9 @@ class PersonVault:
         self.drafts: dict[str, str] = {}         # slot -> Token (TEK)
         self.derived_tok: str | None = None      # Textanalyse-Cache (TEK)
         self.dump_tok: str | None = None         # Brain Dump (TEK)
+        self.reminders: dict[str, str] = {}      # Brain-Dump-Erinnerungen: Punkt-ID -> Zeit (DEK, ohne Text)
+        self._tok_rem: str | None = None
+        self._rem_dirty = False
         self.lost_texts = 0                      # Texte, die nach PIN-Reset nicht mehr lesbar sind
 
     # ---------------------------------------------------------- laden/speichern
@@ -288,6 +291,17 @@ class PersonVault:
         self.drafts = dict(data.get("draft") or {})
         self.derived_tok = data.get("derived")
         self.dump_tok = data.get("dump")
+        if data.get("rem"):
+            try:
+                self.reminders = {str(k): str(v) for k, v in decrypt_json(self.dek, data["rem"]).items()}
+                self._tok_rem = data["rem"]
+            except CryptoError:
+                self.reminders = {}
+
+    def set_reminders(self, rem: dict[str, str]) -> None:
+        if rem != self.reminders:
+            self.reminders = dict(rem)
+            self._rem_dirty = True
 
     def dump(self) -> dict:
         days = {}
@@ -304,7 +318,11 @@ class PersonVault:
         if self._w_dirty or (self.weights and not self._tok_w):
             self._tok_w = encrypt_json(self.dek, self.weights)
             self._w_dirty = False
-        return {"days": days, "w": self._tok_w, "draft": self.drafts, "derived": self.derived_tok, "dump": self.dump_tok}
+        if self._rem_dirty:
+            self._tok_rem = encrypt_json(self.dek, self.reminders) if self.reminders else None
+            self._rem_dirty = False
+        return {"days": days, "w": self._tok_w, "draft": self.drafts, "derived": self.derived_tok, "dump": self.dump_tok,
+                "rem": self._tok_rem}
 
     # ---------------------------------------------------------- Zugriff
     @property
@@ -421,6 +439,8 @@ class PersonVault:
         if self.tek is None:
             raise Locked()
         self.dump_tok = encrypt_json(self.tek, items) if items else None
+        from .logic.braindump import reminders
+        self.set_reminders(reminders(items))
 
     def set_derived(self, obj: dict) -> None:
         if self.tek is not None:

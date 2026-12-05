@@ -531,7 +531,7 @@ class Person:
         dump_open: list[dict] = []
         if slot == "evening" and self.mod("brain_dump"):
             try:
-                dump_open = BD.open_items(self.vault.get_dump())
+                dump_open = BD.open_items(self.vault.get_dump(), today)
             except Locked:
                 dump_open = []
         ctx = CI.FormContext(
@@ -637,11 +637,11 @@ class Person:
             self.learn_day(day)
         return {}, info
 
-    def dump_preview(self) -> dict | None:
+    def dump_preview(self, today: date | None = None) -> dict | None:
         if not self.mod("brain_dump"):
             return None
         try:
-            return BD.preview(self.vault.get_dump())
+            return BD.preview(self.vault.get_dump(), today)
         except Locked:
             return {"locked": True}
 

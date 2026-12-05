@@ -7,7 +7,8 @@ _core.searchParams.set("v", _self.searchParams.get("c") || _self.searchParams.ge
 if (!window.__MH) await import(_core.href);
 const M = window.__MH;
 const { esc, clamp, reduced, fmtNum, fmtTime, fmtDate, fmtDur, sign, moodEmoji, moodColor, ring, lineChart, smooth, attachTips,
-  countUp, confetti, toast, shake, pinDialog, weightTile, protectHtml, nightRow, previewHtml, bindPreview, lsGet, lsSet, Api, CSS } = M;
+  countUp, confetti, toast, shake, pinDialog, weightTile, protectHtml, nightRow, previewHtml, bindPreview, lsGet, lsSet, Api, CSS,
+  whenIdle, keepInputs } = M;
 
 /* ============================================================ Texte (Panel) */
 Object.assign(M.I18N.en, {
@@ -19,7 +20,14 @@ Object.assign(M.I18N.en, {
   dump_empty: "Still empty – add something in the check-in or here.", dump_page_hint: "Tap ⋯ for sub-items, editing, sorting and deleting. Ticking an item ticks all of its sub-items.",
   dump_actions: "Actions", dump_subitem: "Sub-item", dump_up: "Up", dump_down: "Down", dump_indent: "Indent (under the item above)",
   dump_outdent: "Outdent", dump_show_done: "Show done", dump_hide_done: "Hide done", dump_too_deep: "At most three levels.",
-  dump_delete_confirm: "Delete this item including all of its sub-items?", m_brain_dump: "Brain dump",
+  dump_delete_confirm: "Delete this item including all of its sub-items?",
+  dump_search: "Search the brain dump …", dump_hits: "{n} found", dump_no_hits: "Nothing found.",
+  dump_doing: "On it", dump_doing_on: "I'm on it", dump_doing_off: "Not on it any more", dump_later: "Later", dump_later_until: "until {d}",
+  dump_later_n: "{n} put off", dump_later_sec: "Put off", dump_reopen: "Open again", dump_tomorrow: "Tomorrow", dump_next_week: "Next week",
+  dump_no_date: "No date", dump_pick_date: "Date …", dump_remind: "Remind me", dump_remind_1h: "In 1 hour", dump_remind_eve: "Today 18:00",
+  dump_remind_morning: "Tomorrow 09:00", dump_remind_pick: "Date & time …", dump_remind_off: "Remove reminder", dump_remind_set: "Reminder {t}",
+  dump_ok: "Set", dump_past: "Please choose a time in the future.", late_title: "Still missing from yesterday", late_btn_evening: "Yesterday evening",
+  late_btn_morning: "Yesterday morning", late_hint: "You can fill in yesterday until {t}.", late_next_morning: "until the next morning", m_brain_dump: "Brain dump",
   tab_today: "Today", tab_insights: "Insights", tab_history: "History", tab_family: "Family", tab_profile: "Profile", tab_admin: "Admin",
   guide: "Guide", guide_title: "How it works",
   g_1: "<b>Check-in</b>: morning and evening, under a minute. Mandatory fields are marked with a dot.",
@@ -153,7 +161,14 @@ Object.assign(M.I18N.de, {
   dump_empty: "Noch leer – füge im Check-in oder hier etwas hinzu.", dump_page_hint: "Tippe auf ⋯ für Unterpunkte, Bearbeiten, Sortieren und Löschen. Ein Haken gilt für alle Unterpunkte.",
   dump_actions: "Aktionen", dump_subitem: "Unterpunkt", dump_up: "Nach oben", dump_down: "Nach unten", dump_indent: "Einrücken (unter den Punkt darüber)",
   dump_outdent: "Ausrücken", dump_show_done: "Erledigte zeigen", dump_hide_done: "Erledigte ausblenden", dump_too_deep: "Höchstens drei Ebenen.",
-  dump_delete_confirm: "Diesen Punkt samt allen Unterpunkten löschen?", m_brain_dump: "Brain Dump",
+  dump_delete_confirm: "Diesen Punkt samt allen Unterpunkten löschen?",
+  dump_search: "Im Brain Dump suchen …", dump_hits: "{n} gefunden", dump_no_hits: "Nichts gefunden.",
+  dump_doing: "Bin dran", dump_doing_on: "Bin dran", dump_doing_off: "Nicht mehr dran", dump_later: "Später", dump_later_until: "bis {d}",
+  dump_later_n: "{n} verschoben", dump_later_sec: "Auf später verschoben", dump_reopen: "Wieder offen", dump_tomorrow: "Morgen", dump_next_week: "Nächste Woche",
+  dump_no_date: "Ohne Datum", dump_pick_date: "Datum …", dump_remind: "Erinnern", dump_remind_1h: "In 1 Stunde", dump_remind_eve: "Heute 18:00",
+  dump_remind_morning: "Morgen 09:00", dump_remind_pick: "Datum & Uhrzeit …", dump_remind_off: "Erinnerung entfernen", dump_remind_set: "Erinnerung {t}",
+  dump_ok: "Setzen", dump_past: "Bitte eine Zeit in der Zukunft wählen.", late_title: "Von gestern fehlt noch", late_btn_evening: "Gestern Abend",
+  late_btn_morning: "Gestern Morgen", late_hint: "Gestern kannst du bis {t} nachtragen.", late_next_morning: "bis zum nächsten Morgen", m_brain_dump: "Brain Dump",
   tab_today: "Heute", tab_insights: "Insights", tab_history: "Verlauf", tab_family: "Familie", tab_profile: "Profil", tab_admin: "Admin",
   guide: "Anleitung", guide_title: "So funktioniert's",
   g_1: "<b>Check-in</b>: morgens und abends, unter einer Minute. Pflichtfelder haben einen Punkt.",
@@ -442,6 +457,34 @@ canvas.model{ width:100%; height:280px; display:block; border-radius:var(--rad-i
 .dacts .bar button{ padding:7px 12px; font-size:13px; }
 .dedit{ flex:1; min-width:0; padding:7px 10px; font-size:14.5px; }
 .dsubadd{ display:flex; gap:8px; padding:4px 0 10px 62px; }
+.dsearch{ position:relative; margin-top:10px; }
+.dsearch input{ padding-left:38px; }
+.dsearch .ic{ position:absolute; left:14px; top:50%; transform:translateY(-50%); color:var(--c-muted); pointer-events:none; font-size:14px; }
+.dsearch .cnt{ position:absolute; right:14px; top:50%; transform:translateY(-50%); font-size:12px; color:var(--c-muted); animation:mh-fade .2s; }
+.dtext mark{ background:color-mix(in srgb, var(--c-teal) 28%, transparent); color:inherit; border-radius:4px; padding:0 2px; }
+.dbadge{ flex:0 0 auto; display:inline-flex; align-items:center; gap:5px; font-size:11px; border-radius:999px; padding:3px 9px; white-space:nowrap; animation:mh-pop .25s var(--spring); }
+.dbadge.doing{ background:var(--c-active); color:var(--c-teal); font-weight:600; }
+.dbadge.doing i{ width:6px; height:6px; border-radius:50%; background:var(--c-teal); animation:mh-pulse 2.2s ease-in-out infinite; display:inline-block; }
+.dbadge.later{ background:var(--c-raise2); color:var(--c-muted); }
+.dbadge.rem{ background:rgba(245,177,76,.13); color:var(--c-amber); }
+.dacts .bar.main2{ padding-top:0; }
+.dpick{ padding:2px 0 12px 62px; display:flex; flex-direction:column; gap:10px; animation:mh-rise .25s var(--ease) both; }
+.dpick .chips{ display:flex; flex-wrap:wrap; gap:6px; }
+.dpick .chips button{ padding:7px 12px; font-size:13px; }
+.dpick .custom{ display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+.dpick .custom .dm-row{ max-width:340px; }
+.dpick .tcell{ width:104px; height:46px; }
+.dlater-h{ display:flex; align-items:center; gap:8px; width:100%; margin-top:14px; padding:10px 4px; background:transparent; color:var(--c-muted); font-size:12px;
+  letter-spacing:.6px; text-transform:uppercase; border-top:1px solid color-mix(in srgb, var(--c-line) 40%, transparent); border-radius:0; justify-content:flex-start; }
+.dlater-h svg{ transition:transform .25s var(--ease); }
+.dlater-h.open svg{ transform:rotate(90deg); }
+.dlaterbox{ display:grid; grid-template-rows:0fr; transition:grid-template-rows .3s var(--ease); }
+.dlaterbox.open{ grid-template-rows:1fr; }
+.dlaterbox > div{ overflow:hidden; min-height:0; }
+.dprev .dot.doing{ background:var(--c-teal); animation:mh-pulse 2.2s ease-in-out infinite; }
+.late-row{ display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-top:14px; padding-top:12px; border-top:1px solid color-mix(in srgb, var(--c-line) 40%, transparent); animation:mh-rise .3s var(--ease) both; }
+.late-row .lt{ font-size:13px; color:var(--c-muted); margin-right:auto; }
+@media (max-width:560px){ .dacts .bar, .dsubadd, .dpick{ padding-left:8px; } }
 .dsubadd input{ flex:1; min-width:0; padding:8px 12px; font-size:14px; }
 .lock{ display:grid; place-items:center; align-content:center; min-height:60vh; text-align:center; gap:12px; }
 .lock .sub{ max-width:420px; }
@@ -779,8 +822,11 @@ class MHPanel extends HTMLElement {
     if (this._unsub) return;
     this._unsub = this.api.subscribe((ev) => {
       if (this._sheetOpen) return;
+      if (ev && ev.type === "family" && this.tab !== "family") return;     // Änderung bei jemand anderem
       clearTimeout(this._rt);
-      this._rt = setTimeout(() => { if (["today", "family"].includes(this.tab)) this.render(true); }, 700);
+      this._rt = setTimeout(() => whenIdle(this, this.shadowRoot, () => {
+        if (!this._sheetOpen && ["today", "family"].includes(this.tab)) this.render(true);
+      }), 700);
     }).catch(() => null);
   }
   /* Ein Feld für alles: persönliche PIN (Admins kommen damit auch in den Admin-Bereich)
@@ -845,7 +891,7 @@ class MHPanel extends HTMLElement {
     if (areas[this.tab] === false) { this.sub = null; this.lockScreen(main); return; }
     try {
       const html = this.sub === "dump" ? await this.page_dump() : await this["tab_" + this.tab](quiet);
-      if (html != null) { main.innerHTML = html; this.afterRender(main); this.noticeBanner(main); }
+      if (html != null) { const restore = keepInputs(main); main.innerHTML = html; this.afterRender(main); restore(main); this.noticeBanner(main); }
     } catch (e) {
       if (e && e.code === "locked") {
         main.innerHTML = `<div class="sec wide lock"><div style="font-size:46px">🔒</div><div class="title">${esc(L("pin_title"))}</div><div class="sub">${esc(L("pin_sub"))}</div><button class="primary unl">${esc(L("pin_title"))}</button></div>`;
@@ -995,6 +1041,9 @@ class MHPanel extends HTMLElement {
       ci = `<div class="row" style="flex-wrap:wrap;gap:12px"><div><div class="title">${esc(h < 11 ? L("hello_m") : h < 17 ? L("hello_d") : L("hello_e"))}, ${esc(this._me.name.split(" ")[0])}</div>
         <div class="sub">${v.streak ? esc(L("streak", { n: v.streak })) : esc(L("first_days"))}</div></div><span class="spacer"></span>${btns.join("")}</div>`;
     }
+    if (!d.paused && (d.late || []).length) {
+      ci += `<div class="late-row"><span class="lt">🕰️ ${esc(L("late_title"))}</span>${d.late.map((x) => `<button class="${x.slot === "evening" ? "primary" : ""}" data-act="checkin" data-slot="${x.slot}" data-day="${esc(x.day)}">${x.slot === "evening" ? "🌙" : "🌅"} ${esc(L("late_btn_" + x.slot))}</button>`).join("")}</div>`;
+    }
     sec(ci, "wide");
     if (d.protect) out.push(`<div class="wide">${protectHtml(lang, d.child)}</div>`);
     // Stimmung + Prognose
@@ -1051,12 +1100,13 @@ class MHPanel extends HTMLElement {
     }
     if (d.dump) {
       const dp = d.dump;
-      const row = (it, old) => `<div class="dprev"><span class="dot ${old ? "old" : ""}"></span><span class="t">${esc(it.text)}</span>
+      const row = (it, old) => `<div class="dprev"><span class="dot ${old === "doing" ? "doing" : old ? "old" : ""}"></span><span class="t">${esc(it.text)}</span>
         ${it.sub ? `<span class="dsub">${esc(L("dump_sub", { d: it.sub_done, n: it.sub }))}</span>` : ""}<span class="when">${esc(fmtDate(it.created, lang, { day: "numeric", month: "short" }))}</span></div>`;
-      sec(`<h3>🧠 ${esc(L("dump"))} ${dp.locked ? "" : `<span class="chip small ${dp.open ? "teal" : ""}">${esc(L("dump_open_n", { n: dp.open }))}</span>`}</h3>
+      sec(`<h3>🧠 ${esc(L("dump"))} ${dp.locked ? "" : `<span class="chip small ${dp.open ? "teal" : ""}">${esc(L("dump_open_n", { n: dp.open }))}</span>${dp.later ? ` <span class="chip small">⏳ ${esc(L("dump_later_n", { n: dp.later }))}</span>` : ""}`}</h3>
         ${dp.locked ? `<div class="hint">🔒 ${esc(L("insights_locked"))}</div>`
           : !dp.total ? `<div class="hint">${esc(L("dump_empty"))}</div>`
-          : `${dp.oldest.length ? `<div class="dgrp">${esc(L("dump_oldest"))}</div>${dp.oldest.map((it) => row(it, true)).join("")}` : ""}
+          : `${(dp.doing || []).length ? `<div class="dgrp">${esc(L("dump_doing"))}</div>${dp.doing.map((it) => row(it, "doing")).join("")}` : ""}
+             ${dp.oldest.length ? `<div class="dgrp">${esc(L("dump_oldest"))}</div>${dp.oldest.map((it) => row(it, true)).join("")}` : ""}
              ${dp.newest.length ? `<div class="dgrp">${esc(L("dump_newest"))}</div>${dp.newest.map((it) => row(it, false)).join("")}` : ""}
              ${!dp.open ? `<div class="hint">${esc(L("dump_none_open"))}</div>` : ""}`}
         <div class="row" style="margin-top:12px;justify-content:flex-end"><button data-act="dump">${esc(L("dump_all"))} ›</button></div>`);
@@ -1076,7 +1126,50 @@ class MHPanel extends HTMLElement {
   dumpPageHtml() {
     const L = (k, v) => this.t(k, v);
     const dd = this._dumpData, pv = dd.preview;
-    const filt = (xs) => xs.filter((x) => this._dumpShowDone || !x.done);
+    return `<div class="row" style="flex-wrap:wrap;gap:10px"><button class="ghost dback">‹ ${esc(L("tab_today"))}</button><h3 style="margin:0">🧠 ${esc(L("dump"))}</h3>
+        <span class="spacer"></span><span class="chip small teal">${esc(L("dump_open_n", { n: pv.open }))}</span><span class="chip small">${esc(L("dump_done_n", { n: pv.done }))}</span>
+        <button class="ghost dshowdone ${this._dumpShowDone ? "on" : ""}">${esc(L(this._dumpShowDone ? "dump_hide_done" : "dump_show_done"))}</button></div>
+      <div class="dadd" style="margin-top:14px"><input class="pdin" data-keep="pdin" placeholder="${esc(L("dump_ph"))}" maxlength="300" enterkeyhint="done"><button class="primary pdplus" aria-label="${esc(L("add"))}">＋</button></div>
+      <div class="dsearch"><span class="ic">⌕</span><input type="search" class="dsq" data-keep="dsq" placeholder="${esc(L("dump_search"))}" value="${esc(this._dumpQ || "")}" autocomplete="off" enterkeyhint="search"><span class="cnt"></span></div>
+      <div class="hint" style="margin-top:6px">${esc(L("dump_page_hint"))}</div>
+      <div class="dtree">${this.dumpTreeHtml()}</div>`;
+  }
+  /* Baum (ohne Kopf) – bei der Suche wird nur er neu gezeichnet, damit das Suchfeld den Fokus behält */
+  dumpTreeHtml() {
+    const L = (k, v) => this.t(k, v), lang = this.lang;
+    const dd = this._dumpData, today = dd.today, now = dd.now || "";
+    const fold = (t) => String(t || "").normalize("NFKD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/ß/g, "ss");
+    const words = fold(this._dumpQ || "").split(/\s+/).filter(Boolean);
+    const hit = (it) => words.length && words.every((w) => fold(it.text).includes(w));
+    const hasHit = (it) => hit(it) || (it.children || []).some(hasHit);
+    const deferred = (it) => !it.done && it.state === "later" && (!it.later_until || it.later_until > today);
+    const mark = (text) => {
+      let h = esc(text);
+      words.forEach((w) => { const re = new RegExp("(" + w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + ")", "ig"); h = h.replace(re, "<mark>$1</mark>"); });
+      return h;
+    };
+    const searching = words.length > 0;
+    const filt = (xs) => xs.filter((x) => (searching ? hasHit(x) : (this._dumpShowDone || !x.done)));
+    const remTxt = (at) => fmtDate(at, lang, { weekday: "short", hour: "2-digit", minute: "2-digit" });
+    const pick = (it) => {
+      const pk = this._dumpPick;
+      if (!pk || pk.id !== it.id) return "";
+      if (pk.kind === "later") {
+        return `<div class="dpick"><div class="chips">
+          <button data-dlater="tomorrow" data-id="${esc(it.id)}">${esc(L("dump_tomorrow"))}</button><button data-dlater="week" data-id="${esc(it.id)}">${esc(L("dump_next_week"))}</button>
+          <button data-dlater="none" data-id="${esc(it.id)}">${esc(L("dump_no_date"))}</button>
+          ${it.state === "later" ? `<button data-dlater="open" data-id="${esc(it.id)}">↺ ${esc(L("dump_reopen"))}</button>` : ""}</div>
+          <div class="custom">${dateMaskHtml("dlater_" + it.id, null, lang)}<button class="primary" data-dlaterok="${esc(it.id)}">${esc(L("dump_ok"))}</button></div></div>`;
+      }
+      const eve = now.slice(11, 16) < "18:00";
+      return `<div class="dpick"><div class="chips">
+        <button data-drem="1h" data-id="${esc(it.id)}">${esc(L("dump_remind_1h"))}</button>${eve ? `<button data-drem="eve" data-id="${esc(it.id)}">${esc(L("dump_remind_eve"))}</button>` : ""}
+        <button data-drem="morning" data-id="${esc(it.id)}">${esc(L("dump_remind_morning"))}</button>
+        ${it.remind_at ? `<button class="danger" data-drem="off" data-id="${esc(it.id)}">${esc(L("dump_remind_off"))}</button>` : ""}</div>
+        <div class="custom">${dateMaskHtml("drem_" + it.id, null, lang)}<label class="tcell solo">${timeFieldHtml(`data-dremt="${esc(it.id)}" aria-label="${esc(L("dump_remind"))}"`, "09:00")}</label>
+          <button class="primary" data-dremok="${esc(it.id)}">${esc(L("dump_ok"))}</button></div></div>`;
+    };
+    this._dumpHits = 0;
     const node = (it, depth) => {
       const kidsAll = it.children || [];
       const kids = filt(kidsAll);
@@ -1084,64 +1177,87 @@ class MHPanel extends HTMLElement {
       const walk = (xs) => xs.forEach((x) => { all.push(x); walk(x.children || []); });
       walk(kidsAll);
       const nd = all.filter((x) => x.done).length;
-      const open = this._dumpOpen.has(it.id);
+      if (searching && hit(it)) this._dumpHits++;
+      const open = searching || this._dumpOpen.has(it.id);
       const sel = this._dumpMenu === it.id;
       const editing = this._dumpEdit === it.id;
+      const rem = it.remind_at && it.remind_at > now && !it.done;
+      const badges = `${it.state === "doing" && !it.done ? `<span class="dbadge doing"><i></i>${esc(L("dump_doing"))}</span>` : ""}
+        ${deferred(it) ? `<span class="dbadge later">⏳ ${esc(it.later_until ? L("dump_later_until", { d: fmtDate(it.later_until, lang, { weekday: "short", day: "numeric", month: "numeric" }) }) : L("dump_later"))}</span>` : ""}
+        ${rem ? `<span class="dbadge rem" title="${esc(L("dump_remind_set", { t: remTxt(it.remind_at) }))}">🔔 ${esc(remTxt(it.remind_at))}</span>` : ""}`;
       return `<div class="dnode ${sel ? "sel" : ""}" data-node="${esc(it.id)}"><div class="drow ${it.done ? "done" : ""}">
           <button class="dchev ${kids.length ? "" : "none"} ${open ? "open" : ""}" data-pexp="${esc(it.id)}" aria-label="${open ? "−" : "+"}"><svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M4.5 2.5 8 6l-3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
           <button class="chk ${it.done ? "on" : nd ? "part" : ""}" data-pchk="${esc(it.id)}" role="checkbox" aria-checked="${!!it.done}" aria-label="${esc(it.text)}"></button>
-          ${editing ? `<input class="dedit" data-pedit="${esc(it.id)}" value="${esc(it.text)}" maxlength="300">` : `<span class="dtext">${esc(it.text)}</span>`}
+          ${editing ? `<input class="dedit" data-pedit="${esc(it.id)}" value="${esc(it.text)}" maxlength="300">` : `<span class="dtext">${searching ? mark(it.text) : esc(it.text)}</span>`}
+          ${badges}
           ${all.length ? `<span class="dsub">${esc(L("dump_sub", { d: nd, n: all.length }))}</span>` : ""}
           <button class="dmore" data-pmenu="${esc(it.id)}" aria-label="${esc(L("dump_actions"))}" aria-expanded="${sel}">⋯</button></div>
         <div class="dacts ${sel ? "open" : ""}"><div><div class="bar">
+          ${!it.done ? `<button data-pop="${it.state === "doing" ? "undoing" : "doing"}" data-id="${esc(it.id)}">${it.state === "doing" ? "■ " + esc(L("dump_doing_off")) : "▶ " + esc(L("dump_doing_on"))}</button>
+          <button data-pop="later" data-id="${esc(it.id)}">⏳ ${esc(L("dump_later"))}</button>
+          <button data-pop="remind" data-id="${esc(it.id)}">🔔 ${esc(L("dump_remind"))}</button>` : ""}
           ${depth < 3 ? `<button data-pop="addsub" data-id="${esc(it.id)}">＋ ${esc(L("dump_subitem"))}</button>` : ""}
-          <button data-pop="edit" data-id="${esc(it.id)}">✎ ${esc(L("edit"))}</button>
+          <button data-pop="edit" data-id="${esc(it.id)}">✎ ${esc(L("edit"))}</button></div>
+          <div class="bar main2">
           <button data-pop="up" data-id="${esc(it.id)}" aria-label="${esc(L("dump_up"))}">↑</button>
           <button data-pop="down" data-id="${esc(it.id)}" aria-label="${esc(L("dump_down"))}">↓</button>
           <button data-pop="indent" data-id="${esc(it.id)}" title="${esc(L("dump_indent"))}">⇥</button>
           ${depth > 1 ? `<button data-pop="outdent" data-id="${esc(it.id)}" title="${esc(L("dump_outdent"))}">⇤</button>` : ""}
           <button class="danger" data-pop="delete" data-id="${esc(it.id)}">🗑 ${esc(L("delete"))}</button></div>
-          ${this._dumpAddTo === it.id ? `<div class="dsubadd"><input class="psubin" placeholder="${esc(L("dump_ph"))}" maxlength="300"><button class="primary psubok" data-id="${esc(it.id)}">＋</button></div>` : ""}</div></div>
+          ${pick(it)}
+          ${this._dumpAddTo === it.id ? `<div class="dsubadd"><input class="psubin" data-keep="psubin" placeholder="${esc(L("dump_ph"))}" maxlength="300"><button class="primary psubok" data-id="${esc(it.id)}">＋</button></div>` : ""}</div></div>
         ${kids.length ? `<div class="dkids ${open ? "open" : ""}"><div>${kids.map((k) => node(k, depth + 1)).join("")}</div></div>` : ""}</div>`;
     };
-    const top = filt(dd.items);
-    return `<div class="row" style="flex-wrap:wrap;gap:10px"><button class="ghost dback">‹ ${esc(L("tab_today"))}</button><h3 style="margin:0">🧠 ${esc(L("dump"))}</h3>
-        <span class="spacer"></span><span class="chip small teal">${esc(L("dump_open_n", { n: pv.open }))}</span><span class="chip small">${esc(L("dump_done_n", { n: pv.done }))}</span>
-        <button class="ghost dshowdone ${this._dumpShowDone ? "on" : ""}">${esc(L(this._dumpShowDone ? "dump_hide_done" : "dump_show_done"))}</button></div>
-      <div class="dadd" style="margin-top:14px"><input class="pdin" placeholder="${esc(L("dump_ph"))}" maxlength="300" enterkeyhint="done"><button class="primary pdplus" aria-label="${esc(L("add"))}">＋</button></div>
-      <div class="hint" style="margin-top:6px">${esc(L("dump_page_hint"))}</div>
-      <div class="dtree">${top.length ? top.map((it) => node(it, 1)).join("") : `<div class="hint" style="padding:16px 4px">${esc(L(dd.items.length ? "dump_none_open" : "dump_empty"))}</div>`}</div>`;
+    if (searching) {
+      const top = filt(dd.items);
+      return top.length ? top.map((it) => node(it, 1)).join("") : `<div class="hint" style="padding:16px 4px">${esc(L("dump_no_hits"))}</div>`;
+    }
+    const main = filt(dd.items).filter((x) => !deferred(x));
+    const later = dd.items.filter(deferred);
+    const lopen = !!this._dumpLaterOpen;
+    return `${main.length ? main.map((it) => node(it, 1)).join("") : `<div class="hint" style="padding:16px 4px">${esc(L(dd.items.length ? "dump_none_open" : "dump_empty"))}</div>`}
+      ${later.length ? `<button class="dlater-h ${lopen ? "open" : ""}"><svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M4.5 2.5 8 6l-3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>⏳ ${esc(L("dump_later_sec"))} · ${later.length}</button>
+        <div class="dlaterbox ${lopen ? "open" : ""}"><div>${later.map((it) => node(it, 1)).join("")}</div></div>` : ""}`;
   }
   async dumpOp(op, data) {
     try {
       this._dumpData = await this.call("dump_op", Object.assign({ op }, data));
     } catch (e) {
       toast(this.shadowRoot, e && e.code === "too_deep" ? this.t("dump_too_deep") : this.t("error"));
-      return;
+      return false;
     }
     this.redrawDump();
+    return true;
   }
   redrawDump(focusSel) {
     const box = this.shadowRoot.querySelector(".dumppage");
     if (!box) return;
+    const restore = keepInputs(box);
     box.classList.remove("rise");
     box.innerHTML = this.dumpPageHtml();
+    restore(box);
     this.bindDumpPage(box.parentElement);
-    if (focusSel) { const el = box.querySelector(focusSel); if (el) { el.focus(); if (el.select && focusSel === ".dedit") el.select(); } }
+    if (focusSel) { const el = box.querySelector(focusSel); if (el) { if (focusSel === ".pdin" || focusSel === ".psubin") el.value = ""; el.focus(); if (el.select && focusSel === ".dedit") el.select(); } }
+  }
+  redrawDumpTree() {
+    const box = this.shadowRoot.querySelector(".dumppage");
+    if (!box) return;
+    box.querySelector(".dtree").innerHTML = this.dumpTreeHtml();
+    this.bindDumpTree(box);
+    const cnt = box.querySelector(".dsearch .cnt"), q = (this._dumpQ || "").trim();
+    if (cnt) cnt.textContent = q ? this.t("dump_hits", { n: this._dumpHits }) : "";
   }
   bindDumpPage(root) {
-    const L = (k) => this.t(k);
     const box = root.querySelector(".dumppage");
     if (!box) return;
     const q = (x) => box.querySelector(x);
-    q(".dback").addEventListener("click", () => { this.sub = null; this.render(true); });
+    q(".dback").addEventListener("click", () => { this.sub = null; this._dumpQ = ""; this.render(true); });
     q(".dshowdone").addEventListener("click", () => { this._dumpShowDone = !this._dumpShowDone; lsSet("mh_dump_done", this._dumpShowDone); this.redrawDump(); });
     const addTop = async () => {
       const inp = q(".pdin");
       const texts = inp.value.split(/\n/).map((x) => x.trim()).filter(Boolean);
       if (!texts.length) { shake(inp); return; }
-      await this.dumpOp("add", { texts });
-      this.redrawDump(".pdin");
+      if (await this.dumpOp("add", { texts })) this.redrawDump(".pdin");
     };
     q(".pdplus").addEventListener("click", addTop);
     q(".pdin").addEventListener("keydown", (ev) => { if (ev.key === "Enter") { ev.preventDefault(); addTop(); } });
@@ -1149,6 +1265,17 @@ class MHPanel extends HTMLElement {
       const t = (ev.clipboardData || window.clipboardData).getData("text");
       if (t && t.includes("\n")) { ev.preventDefault(); q(".pdin").value = t; addTop(); }
     });
+    const sq = q(".dsq");
+    sq.addEventListener("input", () => { clearTimeout(this._dqT); this._dqT = setTimeout(() => { this._dumpQ = sq.value; this.redrawDumpTree(); }, 120); });
+    sq.addEventListener("keydown", (ev) => { if (ev.key === "Escape") { sq.value = ""; this._dumpQ = ""; this.redrawDumpTree(); } });
+    this.bindDumpTree(box);
+    if ((this._dumpQ || "").trim()) this.redrawDumpTree();
+  }
+  bindDumpTree(box) {
+    const L = (k) => this.t(k);
+    const q = (x) => box.querySelector(x);
+    const lh = q(".dlater-h");
+    if (lh) lh.addEventListener("click", () => { this._dumpLaterOpen = !this._dumpLaterOpen; lh.classList.toggle("open", this._dumpLaterOpen); q(".dlaterbox").classList.toggle("open", this._dumpLaterOpen); });
     box.querySelectorAll("[data-pexp]").forEach((b) => b.addEventListener("click", () => {
       const id = b.dataset.pexp;
       this._dumpOpen.has(id) ? this._dumpOpen.delete(id) : this._dumpOpen.add(id);
@@ -1166,16 +1293,33 @@ class MHPanel extends HTMLElement {
       const id = b.dataset.pmenu;
       this._dumpMenu = this._dumpMenu === id ? null : id;
       this._dumpAddTo = null;
+      this._dumpPick = null;
+      box.querySelectorAll(".dpick").forEach((x) => x.remove());
       box.querySelectorAll(".dnode").forEach((n) => {
         const on = n.dataset.node === this._dumpMenu;
         n.classList.toggle("sel", on);
         const a = n.querySelector(":scope > .dacts"); if (a) a.classList.toggle("open", on);
       });
     }));
+    // Hilfen für Datum/Zeit (lokal, Minutengenau)
+    const pad = (n) => String(n).padStart(2, "0");
+    const iso = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    const isoT = (d) => `${iso(d)}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    const remind = async (id, at) => {
+      if (at && at <= isoT(new Date())) { toast(this.shadowRoot, L("dump_past")); return; }
+      this._dumpPick = null;
+      if (await this.dumpOp("remind", { item_id: id, at })) toast(this.shadowRoot, at ? this.t("dump_remind_set", { t: fmtDate(at, this.lang, { weekday: "short", hour: "2-digit", minute: "2-digit" }) }) : L("dump_remind_off"));
+    };
     box.querySelectorAll("[data-pop]").forEach((b) => b.addEventListener("click", async () => {
       const op = b.dataset.pop, id = b.dataset.id;
       if (op === "addsub") { this._dumpAddTo = id; this._dumpOpen.add(id); lsSet("mh_dump_open", [...this._dumpOpen]); this.redrawDump(".psubin"); return; }
       if (op === "edit") { this._dumpEdit = id; this.redrawDump(".dedit"); return; }
+      if (op === "doing" || op === "undoing") { this._dumpMenu = null; return this.dumpOp("state", { item_id: id, state: op === "doing" ? "doing" : "open" }); }
+      if (op === "later" || op === "remind") {
+        this._dumpPick = this._dumpPick && this._dumpPick.id === id && this._dumpPick.kind === op ? null : { id, kind: op };
+        this.redrawDump();
+        return;
+      }
       if (op === "delete") {
         const n = box.querySelector(`.dnode[data-node="${window.CSS.escape(id)}"]`);
         const hasKids = n && n.querySelector(".dkids");
@@ -1186,13 +1330,50 @@ class MHPanel extends HTMLElement {
       }
       this.dumpOp("step", { item_id: id, direction: op });
     }));
+    // Später
+    box.querySelectorAll("[data-dlater]").forEach((b) => b.addEventListener("click", () => {
+      const k = b.dataset.dlater, id = b.dataset.id, d = new Date();
+      this._dumpPick = null; this._dumpMenu = null;
+      if (k === "open") return this.dumpOp("state", { item_id: id, state: "open" });
+      if (k === "none") return this.dumpOp("state", { item_id: id, state: "later", until: null });
+      d.setDate(d.getDate() + (k === "week" ? 7 - ((d.getDay() + 6) % 7) : 1));   // nächste Woche = kommender Montag
+      return this.dumpOp("state", { item_id: id, state: "later", until: iso(d) });
+    }));
+    box.querySelectorAll("[data-dlaterok]").forEach((b) => {
+      const id = b.dataset.dlaterok, dm = box.querySelector(`[data-dm="dlater_${window.CSS.escape(id)}"]`);
+      if (dm) bindDateMask(dm, () => {});
+      b.addEventListener("click", () => {
+        const v = dm ? dmValue(dm) : null;
+        if (!v || v <= iso(new Date())) { shake(dm || b); return; }
+        this._dumpPick = null; this._dumpMenu = null;
+        this.dumpOp("state", { item_id: id, state: "later", until: v });
+      });
+    });
+    // Erinnern
+    box.querySelectorAll("[data-drem]").forEach((b) => b.addEventListener("click", () => {
+      const k = b.dataset.drem, id = b.dataset.id, d = new Date();
+      if (k === "off") return remind(id, null);
+      if (k === "1h") { d.setMinutes(d.getMinutes() + 60); return remind(id, isoT(d)); }
+      if (k === "eve") { d.setHours(18, 0, 0, 0); return remind(id, isoT(d)); }
+      d.setDate(d.getDate() + 1); d.setHours(9, 0, 0, 0); return remind(id, isoT(d));
+    }));
+    box.querySelectorAll("[data-dremok]").forEach((b) => {
+      const id = b.dataset.dremok, dm = box.querySelector(`[data-dm="drem_${window.CSS.escape(id)}"]`), tm = box.querySelector(`[data-dremt="${window.CSS.escape(id)}"]`);
+      if (dm) bindDateMask(dm, () => {});
+      if (tm) bindTimeField(tm, () => {});
+      b.addEventListener("click", () => {
+        const day = dm ? dmValue(dm) : null, t = tm ? tmNormalize(tm.value) : null;
+        if (!day) { shake(dm || b); return; }
+        if (!t) { shake(tm.closest(".tcell") || b); return; }
+        remind(id, `${day}T${t}`);
+      });
+    });
     const sub = q(".psubin");
     if (sub) {
       const go = async () => {
         const texts = sub.value.split(/\n/).map((x) => x.trim()).filter(Boolean);
         if (!texts.length) { shake(sub); return; }
-        await this.dumpOp("add", { texts, parent_id: this._dumpAddTo });
-        this.redrawDump(".psubin");
+        if (await this.dumpOp("add", { texts, parent_id: this._dumpAddTo })) this.redrawDump(".psubin");
       };
       sub.addEventListener("keydown", (ev) => { if (ev.key === "Enter") { ev.preventDefault(); go(); } if (ev.key === "Escape") { this._dumpAddTo = null; this.redrawDump(); } });
       q(".psubok").addEventListener("click", go);
@@ -2017,7 +2198,7 @@ class MHPanel extends HTMLElement {
     const numIn = (k, key, min, max) => `<div class="kv"><span>${esc(L(key))}</span><input type="number" data-st="${k}" min="${min}" max="${max}" value="${s[k]}" style="max-width:110px"></div>`;
     sec(`<h3>⚙️ ${esc(L("a_settings"))}</h3>${timeIn("day_boundary")}${timeIn("evening_from")}${timeIn("morning_until")}${timeIn("nightly")}
       ${numIn("window_min", "st_window", 5, 1440)}${numIn("remind_min", "st_remind", 0, 240)}
-      <div class="kv"><span>${esc(L("st_late"))}</span><select data-st="late_entry" style="max-width:200px">${["none", "day_end", "3_days"].map((v) => `<option value="${v}" ${s.late_entry === v ? "selected" : ""}>${esc(L("late_" + v))}</option>`).join("")}</select></div>
+      <div class="kv"><span>${esc(L("st_late"))}</span><select data-st="late_entry" style="max-width:200px">${["none", "day_end", "next_morning", "3_days"].map((v) => `<option value="${v}" ${s.late_entry === v ? "selected" : ""}>${esc(L("late_" + v))}</option>`).join("")}</select></div>
       <div class="kv"><span>${esc(L("st_load"))}</span><div class="segs">${[1, 2, 3].map((v) => `<button class="seg ${s.load_level === v ? "on" : ""}" data-load="${v}">${v}</button>`).join("")}</div></div>
       ${numIn("family_k", "st_family_k", 3, 10)}${numIn("low_mood_days", "st_low_days", 1, 14)}${numIn("low_mood_max", "st_low_max", 1, 6)}${numIn("request_cooldown_h", "st_cooldown", 1, 336)}
       <div class="kv"><span>${esc(L("st_weekly"))}</span><button class="toggle ${s.weekly_report ? "on" : ""}" data-stt="weekly_report"></button></div>

@@ -85,5 +85,59 @@ class BrainDump(unittest.TestCase):
         self.assertEqual(len(ids), len(set(ids)))
 
 
+class StateRemindSearch(unittest.TestCase):
+    def test_doing_later_and_preview(self):
+        from datetime import date
+        items, a, b, a1, a2, a3 = tree()
+        B.set_state(items, b["id"], "doing")
+        B.set_state(items, a["id"], "later", "2026-11-20")
+        today = date(2026, 11, 13)
+        pv = B.preview(items, today)
+        self.assertEqual([x["id"] for x in pv["doing"]], [b["id"]])
+        self.assertEqual(pv["later"], 1)
+        self.assertEqual(pv["open"], 1)                       # a ist verschoben
+        self.assertEqual(B.open_items(items, today), [b])
+        # abgelaufenes "später" zählt wieder als offen
+        self.assertFalse(B.deferred(a, date(2026, 11, 20)))
+        self.assertEqual(B.preview(items, date(2026, 11, 20))["later"], 0)
+        # ohne Datum: bleibt verschoben
+        B.set_state(items, a["id"], "later", None)
+        self.assertTrue(B.deferred(a, date(2030, 1, 1)))
+        with self.assertRaises(B.DumpError):
+            B.set_state(items, a["id"], "kaputt")
+        with self.assertRaises(B.DumpError):
+            B.set_state(items, a["id"], "later", "morgen")
+
+    def test_done_clears_reminder_and_state(self):
+        items, a, b, *_ = tree()
+        B.set_state(items, a["id"], "doing")
+        B.set_remind(items, a["id"], "2026-11-14T09:00")
+        B.set_remind(items, b["id"], "2026-11-15T18:30:00+01:00")
+        self.assertEqual(B.reminders(items), {a["id"]: "2026-11-14T09:00", b["id"]: "2026-11-15T18:30"})
+        B.set_done(items, a["id"], True, NOW)
+        self.assertEqual(B.reminders(items), {b["id"]: "2026-11-15T18:30"})
+        self.assertEqual(a["state"], "open")
+        with self.assertRaises(B.DumpError):
+            B.set_remind(items, b["id"], "bald")
+
+    def test_normalize_keeps_new_fields(self):
+        items, a, *_ = tree()
+        B.set_state(items, a["id"], "later", "2026-12-01")
+        B.set_remind(items, a["id"], "2026-11-30T08:00")
+        n = B.normalize(items)
+        self.assertEqual((n[0]["state"], n[0]["later_until"], n[0]["remind_at"]), ("later", "2026-12-01", "2026-11-30T08:00"))
+        old = B.normalize([{"id": "x", "text": "alt", "done": False}])          # Daten aus 1.1/1.2
+        self.assertEqual((old[0]["state"], old[0]["later_until"], old[0]["remind_at"]), ("open", None, None))
+
+    def test_search(self):
+        items, a, b, a1, a2, a3 = tree()
+        B.add(items, ["Ärztin anrufen"], NOW)
+        self.assertEqual(len(B.search(items, "arztin")), 1)
+        self.assertEqual(B.search(items, "UMZUG"), [a["id"]])
+        self.assertEqual(B.search(items, "termin buergeramt"), [])            # jedes Wort muss passen
+        self.assertEqual(len(B.search(items, "bürgeramt termin")), 1)
+        self.assertEqual(B.search(items, "  "), [])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1,6 +1,8 @@
 """Brain dump: a personal to-do / thought list with up to three levels (pure Python).
 
-Item: {"id", "text", "done", "created", "done_at", "children": [...]}
+Item: {"id", "text", "done", "created", "done_at", "state", "later_until", "remind_at", "children": [...]}
+  state: "open" | "doing" ("I'm on it") | "later" (put off – until `later_until`, or open-ended)
+  remind_at: local ISO date-time of a one-off reminder (the server keeps a copy for sending)
 Rules:
 * at most 3 levels (item -> sub-item -> sub-sub-item),
 * ticking or unticking an item applies the same state to all of its sub-items,
@@ -9,12 +11,18 @@ Stored encrypted with the person's text key (like the journal).
 """
 from __future__ import annotations
 
+import re
+import unicodedata
 import uuid
+from datetime import date
 from typing import Any
 
 MAX_DEPTH = 3
 MAX_TEXT = 300
 MAX_ITEMS = 2000
+STATES = ("open", "doing", "later")
+_DAY_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+_DT_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}")
 
 
 class DumpError(Exception):
@@ -35,7 +43,8 @@ def new_item(text: str, now: str, done: bool = False) -> dict:
     t = clean_text(text)
     if not t:
         raise DumpError("empty")
-    return {"id": _id(), "text": t, "done": bool(done), "created": now, "done_at": now if done else None, "children": []}
+    return {"id": _id(), "text": t, "done": bool(done), "created": now, "done_at": now if done else None,
+            "state": "open", "later_until": None, "remind_at": None, "children": []}
 
 
 def normalize(items: Any, depth: int = 1, seen: set[str] | None = None) -> list[dict]:
@@ -52,8 +61,12 @@ def normalize(items: Any, depth: int = 1, seen: set[str] | None = None) -> list[
         if iid in seen:
             iid = _id()
         seen.add(iid)
+        state = it.get("state") if it.get("state") in STATES else "open"
+        until = it.get("later_until") if isinstance(it.get("later_until"), str) and _DAY_RE.match(it["later_until"]) else None
+        remind = it.get("remind_at") if isinstance(it.get("remind_at"), str) and _DT_RE.match(it["remind_at"]) else None
         node = {"id": iid, "text": text, "done": bool(it.get("done")), "created": it.get("created"),
-                "done_at": it.get("done_at"), "children": []}
+                "done_at": it.get("done_at"), "state": state, "later_until": until if state == "later" else None,
+                "remind_at": remind, "children": []}
         if depth < MAX_DEPTH:
             node["children"] = normalize(it.get("children"), depth + 1, seen)
         out.append(node)
@@ -104,12 +117,65 @@ def add(items: list[dict], texts: list[str], now: str, parent_id: str | None = N
 
 
 def set_done(items: list[dict], iid: str, done: bool, now: str) -> dict:
-    """Tick/untick an item – the same state goes to all of its sub-items."""
+    """Tick/untick an item – the same state goes to all of its sub-items.
+    Done items lose their reminder and go back to "open" (no "on it"/"later" left over)."""
     node, _, _, _ = find(items, iid)
     for n, _, _, _ in walk([node]):
         n["done"] = bool(done)
         n["done_at"] = now if done else None
+        if done:
+            n["remind_at"] = None
+            n["state"], n["later_until"] = "open", None
     return node
+
+
+def set_state(items: list[dict], iid: str, state: str, until: str | None = None) -> dict:
+    """open | doing (I'm on it) | later (put off, optionally until a day)."""
+    if state not in STATES:
+        raise DumpError("invalid")
+    node, _, _, _ = find(items, iid)
+    if until is not None and not _DAY_RE.match(str(until)):
+        raise DumpError("invalid")
+    node["state"] = state
+    node["later_until"] = until if state == "later" else None
+    if state != "open" and node["done"]:
+        node["done"], node["done_at"] = False, None
+    return node
+
+
+def set_remind(items: list[dict], iid: str, at: str | None) -> dict:
+    node, _, _, _ = find(items, iid)
+    if at is not None and not _DT_RE.match(str(at)):
+        raise DumpError("invalid")
+    node["remind_at"] = at[:16] if at else None
+    return node
+
+
+def deferred(it: dict, today: date | None) -> bool:
+    """Put off and not due yet (an expired "later" counts as open again)."""
+    if it.get("done") or it.get("state") != "later":
+        return False
+    until = it.get("later_until")
+    return until is None or today is None or until > today.isoformat()
+
+
+def reminders(items: list[dict]) -> dict[str, str]:
+    """{item id: remind_at} of all open items with a reminder (for the server-side schedule)."""
+    return {n["id"]: n["remind_at"] for n, _, _, _ in walk(items) if n.get("remind_at") and not n["done"]}
+
+
+def fold(text: str) -> str:
+    """Lower case without accents (search: 'Arzt' finds 'ärzt…' and vice versa only by letters)."""
+    t = unicodedata.normalize("NFKD", str(text or "").lower())
+    return "".join(c for c in t if not unicodedata.combining(c)).replace("ß", "ss")
+
+
+def search(items: list[dict], query: str) -> list[str]:
+    """Ids of items whose text contains every word of the query (accents and case ignored)."""
+    words = [w for w in fold(query).split() if w]
+    if not words:
+        return []
+    return [n["id"] for n, _, _, _ in walk(items) if all(w in fold(n["text"]) for w in words)]
 
 
 def edit(items: list[dict], iid: str, text: str) -> dict:
@@ -168,14 +234,14 @@ def _parent_id(items: list[dict], iid: str) -> str | None:
     return parent["id"] if parent else None
 
 
-def open_items(items: list[dict]) -> list[dict]:
-    """Top-level items that are not done (with their sub-items) – for ticking off in the evening."""
-    return [it for it in items if not it["done"]]
+def open_items(items: list[dict], today: date | None = None) -> list[dict]:
+    """Top-level items that are not done and not put off (with their sub-items) – for ticking off in the evening."""
+    return [it for it in items if not it["done"] and not deferred(it, today)]
 
 
-def preview(items: list[dict]) -> dict:
-    """The two oldest and the two newest open top-level items (collapsed), plus counters."""
-    open_ = [it for it in items if not it["done"]]
+def preview(items: list[dict], today: date | None = None) -> dict:
+    """The two oldest and the two newest open top-level items (collapsed), "on it" items, plus counters."""
+    open_ = [it for it in items if not it["done"] and not deferred(it, today)]
     by_age = sorted(open_, key=lambda it: it.get("created") or "")
     oldest = by_age[:2]
     newest = [it for it in reversed(by_age[2:]) if it not in oldest][:2]
@@ -186,5 +252,9 @@ def preview(items: list[dict]) -> dict:
                 "sub": len(sub), "sub_done": sum(1 for n in sub if n["done"])}
     total = count(items)
     done = sum(1 for n, _, _, _ in walk(items) if n["done"])
-    return {"oldest": [brief(i) for i in oldest], "newest": [brief(i) for i in newest],
+    doing = [n for n, _, _, _ in walk(items) if n.get("state") == "doing" and not n["done"]]
+    return {"oldest": [brief(i) for i in oldest if i.get("state") != "doing"],
+            "newest": [brief(i) for i in newest if i.get("state") != "doing"],
+            "doing": [brief(i) for i in doing[:3]], "doing_n": len(doing),
+            "later": sum(1 for it in items if deferred(it, today)),
             "open": len(open_), "total": total, "done": done}

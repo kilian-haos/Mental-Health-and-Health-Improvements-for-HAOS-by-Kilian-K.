@@ -465,6 +465,77 @@ class UnifiedPin(Base):
 
 
 class BrainDumpRuntime(Base):
+    def _dump_with_reminder(self, p, at):
+        from custom_components.mental_health.logic import braindump as BD
+        items = p.vault.get_dump()
+        new = BD.add(items, ["GEHEIM Zahnarzt anrufen"], "x")
+        BD.set_remind(items, new[0]["id"], at)
+        p.vault.set_dump(items)
+        return new[0]["id"]
+
+    def test_reminder_sent_once_with_text(self):
+        H.set_now(datetime(2026, 11, 11, 8, 0, tzinfo=H.TZ))
+        iid = self._dump_with_reminder(self.kilian, "2026-11-11T09:00")
+        self.assertEqual(self.kilian.vault.reminders, {iid: "2026-11-11T09:00"})
+        dumpcalls = lambda: [c for c in self.hass.services.calls if "_dump" in str((c[2].get("data") or {}).get("tag"))]  # noqa: E731
+        self.hass.services.calls.clear()
+        self.aw(self.rt._tick())
+        self.assertEqual(dumpcalls(), [])                                  # noch nicht fällig
+        H.set_now(datetime(2026, 11, 11, 9, 0, tzinfo=H.TZ))
+        self.aw(self.rt._tick())
+        sent = dumpcalls()
+        self.assertEqual(len(sent), 2)                                     # zwei Geräte
+        self.assertIn("Zahnarzt", sent[0][2]["message"])
+        acts = [a["action"] for a in sent[0][2]["data"]["actions"]]
+        self.assertIn(f"MH_DDONE_{self.kilian.pid}_{iid}", acts)
+        self.assertEqual(self.kilian.vault.reminders, {})
+        self.assertIsNone(self.kilian.vault.get_dump()[0]["remind_at"])
+        self.hass.services.calls.clear()
+        H.set_now(datetime(2026, 11, 11, 9, 1, tzinfo=H.TZ))
+        self.aw(self.rt._tick())
+        self.assertEqual(dumpcalls(), [])                                  # nur einmal
+        # Plan ohne Text, verschlüsselt mit dem Zahlenschlüssel
+        self.aw(self.rt.async_save_all())
+        self.assertNotIn("Zahnarzt", json.dumps(H.STORES))
+
+    def test_reminder_when_locked_has_no_text_and_later_works(self):
+        H.set_now(datetime(2026, 11, 11, 8, 0, tzinfo=H.TZ))
+        self.aw(self.rt.async_set_pin("u_admin", None, "1357"))
+        iid = self._dump_with_reminder(self.kilian, "2026-11-11T08:30")
+        self.rt.lock_user("u_admin")
+        self.assertIsNone(self.kilian.vault.tek)
+        H.set_now(datetime(2026, 11, 11, 8, 30, tzinfo=H.TZ))
+        self.hass.services.calls.clear()
+        self.aw(self.rt._tick())
+        sent = [c for c in self.hass.services.calls if "_dump" in str((c[2].get("data") or {}).get("tag"))]
+        self.assertTrue(sent)
+        self.assertNotIn("Zahnarzt", json.dumps(sent))
+        acts = [a["action"] for a in sent[0][2]["data"]["actions"]]
+        self.assertNotIn(f"MH_DDONE_{self.kilian.pid}_{iid}", acts)            # Erledigt braucht den Text-Schlüssel
+        # "Später (1 Std.)" klappt auch gesperrt
+        self.hass.bus.fire("mobile_app_notification_action", {"action": f"MH_DLATER_{self.kilian.pid}_{iid}"})
+        self.aw(self.hass.drain())
+        self.assertIn(iid, self.kilian.vault.reminders)
+        self.assertTrue(self.kilian.vault.reminders[iid].startswith("2026-11-11T09:30"))
+
+    def test_done_action_ticks_item(self):
+        H.set_now(datetime(2026, 11, 11, 8, 0, tzinfo=H.TZ))
+        iid = self._dump_with_reminder(self.kilian, "2026-11-11T08:00")
+        self.hass.bus.fire("mobile_app_notification_action", {"action": f"MH_DDONE_{self.kilian.pid}_{iid}"})
+        self.aw(self.hass.drain())
+        self.assertTrue(self.kilian.vault.get_dump()[0]["done"])
+        self.assertEqual(self.kilian.vault.reminders, {})
+
+    def test_preview_hides_put_off(self):
+        from custom_components.mental_health.logic import braindump as BD
+        H.set_now(datetime(2026, 11, 11, 8, 0, tzinfo=H.TZ))
+        items = []
+        a, b = BD.add(items, ["Später", "Jetzt"], "x")
+        BD.set_state(items, a["id"], "later", "2026-11-20")
+        self.kilian.vault.set_dump(items)
+        pv = self.rt.dashboard_payload(self.kilian)["dump"]
+        self.assertEqual((pv["open"], pv["later"]), (1, 1))
+
     def test_checkin_add_and_tick_off(self):
         H.set_now(datetime(2026, 11, 11, 7, 40, tzinfo=H.TZ))
         res = self.aw(self.rt.async_submit(self.kilian, "morning", self.rt.clock().today,
@@ -550,6 +621,36 @@ class Profile(Base):
         self.rt.fix_issue(issue["data"])
         self.assertEqual(self.kilian.profile["sleep_sources"], [])
         self.assertFalse(any(k.startswith("missing_") for k in H.ISSUES))
+
+
+class LateEntry(Base):
+    def test_yesterday_offered_in_the_morning(self):
+        H.set_now(datetime(2026, 11, 11, 21, 0, tzinfo=H.TZ))
+        self.evening(self.anna, 7)
+        H.set_now(datetime(2026, 11, 12, 8, 0, tzinfo=H.TZ))
+        late = self.rt.dashboard_payload(self.kilian)["late"]
+        self.assertEqual(late, [{"day": "2026-11-11", "slot": "evening"}, {"day": "2026-11-11", "slot": "morning"}])
+        self.assertEqual(self.rt.dashboard_payload(self.anna)["late"], [{"day": "2026-11-11", "slot": "morning"}])
+        res = self.aw(self.rt.async_submit(self.kilian, "evening", datetime(2026, 11, 11).date(),
+                                           {"mood": 6, "good": ["a"], "bad": ["b"], "trained": {"done": False}}))
+        self.assertTrue(res["ok"], res)
+        self.assertEqual(self.rt.dashboard_payload(self.kilian)["late"], [{"day": "2026-11-11", "slot": "morning"}])
+        H.set_now(datetime(2026, 11, 12, 14, 30, tzinfo=H.TZ))                 # nach "Morgen-Eintrag bis"
+        self.assertEqual(self.rt.dashboard_payload(self.kilian)["late"], [])
+
+    def test_old_default_migrated(self):
+        self.rt.config["settings"]["late_entry"] = "day_end"
+        self.aw(self.rt.async_save_all())
+        key = next(k for k in H.STORES if "config" in k)
+        self.assertEqual(H.STORES[key]["data"].get("rev"), 2)
+        H.STORES[key]["data"].pop("rev", None)                                 # Stand vor 1.3.0
+        rt2 = self.make()
+        self.assertEqual(rt2.config["settings"]["late_entry"], "next_morning")
+        # danach bewusst gewählt -> bleibt
+        rt2.config["settings"]["late_entry"] = "day_end"
+        self.aw(rt2.async_save_all())
+        rt3 = self.make()
+        self.assertEqual(rt3.config["settings"]["late_entry"], "day_end")
 
 
 class Family(Base):
