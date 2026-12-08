@@ -1375,8 +1375,11 @@ class MHRuntime:
                 existing["goals"] = [g["text"] for g in te["goals"]]
             if "period" in n:
                 existing["period"] = {**n["period"], **(te.get("period") or {})}
-        if slot == EVENING and p.day_numbers(day).get("goal_res"):
-            existing = {**(existing or {}), "goals_review": dict(p.day_numbers(day)["goal_res"])}
+        if slot == EVENING:
+            # schon beantwortet -> Antworten; sonst bereits abgehakte ToDos als "geschafft" vorschlagen
+            gr = {**p.goal_prefill(day), **(p.day_numbers(day).get("goal_res") or {})}
+            if gr:
+                existing = {**(existing or {}), "goals_review": gr}
         return {"slot": slot, "day": day.isoformat(), "allowed": allowed, "late": late,
                 "open": self.window_open(p.pid, slot), "fields": [f.to_dict() for f in form], "existing": existing,
                 "draft": p.vault.get_draft(slot), "child": p.child}

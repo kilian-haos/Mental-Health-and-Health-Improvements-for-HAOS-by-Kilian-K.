@@ -100,10 +100,31 @@ const click = (page, sel, i = 0) => page.evaluate(`(() => { const l = (${deep})(
     await page.evaluate(`(() => { const p = (${deep})("[data-pain]")[0]; p.value = 4; p.dispatchEvent(new Event("change", { bubbles: true })); })()`);
     await page.waitForTimeout(250);
     await page.screenshot({ path: path.join(OUT, `${lang}_checkin_evening.png`), fullPage: false });
+    // Journal: 16.000 Zeichen, wächst mit, Ziehgriff; Auswahl-Klicks zeichnen nur ihr eigenes Feld neu
+    check(`${lang} journal: 4× so lang`, (await page.evaluate(`(${deep})("[data-text]")[0].getAttribute("maxlength")`)) === "16000");
+    await page.evaluate(`(() => { const t = (${deep})("[data-text]")[0]; t.__mark = 1; t.focus(); t.value = "Zeile\\n".repeat(30); t.dispatchEvent(new Event("input", { bubbles: true })); t.setSelectionRange(5, 5); })()`);
+    await page.waitForTimeout(150);
+    const taH = await page.evaluate(`(${deep})("[data-text]")[0].offsetHeight`);
+    check(`${lang} journal: wächst mit`, taH > 200, `h=${taH}`);
+    const gb = await page.evaluate(`(() => { const g = (${deep})(".ta-grip")[0]; g.scrollIntoView({ block: "center" }); const r = g.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+    await page.mouse.move(gb.x, gb.y); await page.mouse.down(); await page.mouse.move(gb.x, gb.y + 120, { steps: 6 }); await page.mouse.up();
+    const taH2 = await page.evaluate(`(${deep})("[data-text]")[0].offsetHeight`);
+    check(`${lang} journal: Ziehgriff`, taH2 >= taH + 100, `${taH} -> ${taH2}`);
+    await page.evaluate(`(() => { const t = (${deep})("[data-text]")[0]; t.focus(); t.setSelectionRange(7, 7); })()`);
+    await click(page, '[data-yesno] button[data-v="0"]');
+    await page.waitForTimeout(200);
+    check(`${lang} journal: bleibt bei Auswahl unangetastet`, await page.evaluate(`(() => { const t = (${deep})("[data-text]")[0]; return t.__mark === 1 && t.selectionStart === 7 && t.offsetHeight === ${taH2}; })()`));
+    await click(page, '[data-yesno] button[data-v="1"]');
+    await page.waitForTimeout(200);
+    // Text markieren und außerhalb loslassen: Fenster bleibt offen
+    await page.evaluate(`(() => { const sh = (${deep})(".sheet")[0], t = (${deep})("[data-text]")[0]; t.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, composed: true })); sh.dispatchEvent(new MouseEvent("click", { bubbles: true })); })()`);
+    await page.waitForTimeout(150);
+    check(`${lang} checkin: Markieren schließt nicht`, (await count(page, ".sheet")) === 1);
     // Neu zeichnen nach einer Auswahl: nichts fährt erneut herein
     check(`${lang} checkin: kein erneutes Einblenden`, (await count(page, "mh-checkin .field.rise")) === 0);
     // Vorsätze: Prüfung abends, neue optional als ToDo
     check(`${lang} goals: Prüfung abends`, (await count(page, '[data-goal="g1"]')) === 1);
+    check(`${lang} goals: ToDo-Vorsatz markiert`, (await count(page, '.field[data-key="goals_review"] .chip')) === 1);
     await click(page, '[data-goal="g1"] button[data-v="done"]');
     await page.evaluate(`(() => { const ins = (${deep})('[data-list="goals"] input'); ins[0].value = "${T("Steuer machen", "Do taxes")}"; ins[0].dispatchEvent(new Event("input", { bubbles: true })); })()`);
     check(`${lang} goals: ToDo-Schalter`, (await count(page, '[data-todo="0"]')) === 1 && (await count(page, ".todo-t.on")) === 0);

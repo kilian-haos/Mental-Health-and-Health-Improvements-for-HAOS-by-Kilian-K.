@@ -34,7 +34,7 @@ SYMPTOMS = ("cramps", "headache", "fatigue", "mood", "bloating", "back_pain", "n
 PERIOD_ANSWERS = ("no", "yes", "started", "ended")
 GOAL_RESULTS = ("done", "partly", "not")
 TRAINING_TYPES = ("strength", "cardio", "endurance", "mobility", "team", "other")
-MAX_TEXT = 4000
+MAX_TEXT = 16000                 # Journal (1.4.1: 4× so lang wie vorher)
 MAX_SHORT = 200
 
 

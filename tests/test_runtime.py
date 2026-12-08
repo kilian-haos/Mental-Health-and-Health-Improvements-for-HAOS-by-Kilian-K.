@@ -717,6 +717,54 @@ class Intentions(Base):
         self.assertEqual(ev["existing"]["goals_review"], {gid: "done"})
 
 
+class IntentionTodos(Base):
+    def setUp(self):
+        super().setUp()
+        self.kilian.profile["modules"]["goals"] = True
+        self.kilian.profile["modules"]["brain_dump"] = True
+
+    def _set_goals(self):
+        H.set_now(datetime(2026, 11, 10, 21, 0, tzinfo=H.TZ))
+        self.evening(self.kilian, 7, goals=["Steuer machen", "Früh ins Bett"], goals_todo=["Steuer machen"])
+        H.set_now(datetime(2026, 11, 11, 21, 0, tzinfo=H.TZ))
+        gr = next(f for f in self.rt.checkin_form(self.kilian, "evening")["fields"] if f["key"] == "goals_review")
+        return {g["text"]: g for g in gr["opts"]["goals"]}
+
+    def test_done_in_review_ticks_todo(self):
+        goals = self._set_goals()
+        self.assertTrue(goals["Steuer machen"]["todo"])
+        self.assertFalse(goals["Früh ins Bett"]["todo"])
+        res = self.evening(self.kilian, 8, goals_review={goals["Steuer machen"]["id"]: "done", goals["Früh ins Bett"]["id"]: "not"})
+        self.assertTrue(res["ok"], res)
+        self.assertEqual(res["info"]["dump_done"], 1)
+        item = self.kilian.vault.get_dump()[0]
+        self.assertTrue(item["done"])
+        # Antwort nachträglich geändert -> wieder offen (die Prüfung hatte abgehakt)
+        res = self.evening(self.kilian, 8, goals_review={goals["Steuer machen"]["id"]: "partly"})
+        self.assertFalse(self.kilian.vault.get_dump()[0]["done"])
+
+    def test_ticked_todo_prefills_review_and_own_tick_stays(self):
+        from custom_components.mental_health.logic import braindump as BD
+        goals = self._set_goals()
+        items = self.kilian.vault.get_dump()
+        BD.set_done(items, items[0]["id"], True, "x")                    # tagsüber selbst abgehakt
+        self.kilian.vault.set_dump(items)
+        ev = self.rt.checkin_form(self.kilian, "evening")
+        self.assertEqual(ev["existing"]["goals_review"], {goals["Steuer machen"]["id"]: "done"})
+        self.evening(self.kilian, 8, goals_review={goals["Steuer machen"]["id"]: "not"})
+        self.assertTrue(self.kilian.vault.get_dump()[0]["done"])          # eigener Haken bleibt
+
+    def test_editing_keeps_goal_ids_and_link(self):
+        H.set_now(datetime(2026, 11, 10, 21, 0, tzinfo=H.TZ))
+        self.evening(self.kilian, 7, goals=["Steuer machen"], goals_todo=["Steuer machen"])
+        t1 = self.kilian.vault.texts("2026-11-10")["e"]["goals"]
+        self.evening(self.kilian, 7, goals=["Steuer machen", "Laufen"], goals_todo=["Steuer machen"])
+        t2 = self.kilian.vault.texts("2026-11-10")["e"]["goals"]
+        self.assertEqual(t1[0]["id"], t2[0]["id"])
+        self.assertEqual(t1[0]["dump"], t2[0]["dump"])
+        self.assertEqual(len(self.kilian.vault.get_dump()), 1)
+
+
 class LateEntry(Base):
     def test_yesterday_offered_in_the_morning(self):
         H.set_now(datetime(2026, 11, 11, 21, 0, tzinfo=H.TZ))

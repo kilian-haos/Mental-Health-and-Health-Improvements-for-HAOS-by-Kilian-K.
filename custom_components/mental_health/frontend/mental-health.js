@@ -6,7 +6,7 @@
 const SELF_URL = import.meta.url;
 (() => {
 if (window.__MH) return;
-const VERSION = "1.4.0";
+const VERSION = "1.4.1";
 const DOMAIN = "mental_health";
 const PANEL = "/mental-health";
 
@@ -42,7 +42,7 @@ const I18N = {
     f_pain: "Pain", f_symptoms: "Symptoms (optional)",
     sy_cramps: "Cramps", sy_headache: "Headache", sy_fatigue: "Tiredness", sy_mood: "Mood", sy_bloating: "Bloating",
     sy_back_pain: "Back pain", sy_nausea: "Nausea", sy_tender_breasts: "Tender breasts", sy_acne: "Skin", sy_cravings: "Cravings",
-    f_goals_review: "For today you planned:", f_goal_todo: "Also as a to-do", f_goal_todo_on: "Added as a to-do", gr_done: "done", gr_partly: "partly", gr_not: "not",
+    f_goals_review: "For today you planned:", f_goal_todo: "Also as a to-do", f_resize: "Drag to make the field taller or shorter", f_goal_linked: "Also on your to-do list – “done” ticks it off there too.", f_goal_todo_on: "Added as a to-do", gr_done: "done", gr_partly: "partly", gr_not: "not",
     f_sleep: "Your night", sleep_confirm: "Confirm", sleep_correct: "Correct", sleep_skip: "Skip",
     sleep_ask: "I'm not quite sure here – does this fit?", sleep_learning: "The model is still learning (night {n} of ~14)",
     sleep_drag: "Drag the ends to correct the times.",
@@ -117,7 +117,7 @@ const I18N = {
     f_pain: "Schmerz", f_symptoms: "Symptome (optional)",
     sy_cramps: "Krämpfe", sy_headache: "Kopfschmerz", sy_fatigue: "Müdigkeit", sy_mood: "Stimmung", sy_bloating: "Blähbauch",
     sy_back_pain: "Rückenschmerz", sy_nausea: "Übelkeit", sy_tender_breasts: "Spannen in der Brust", sy_acne: "Haut", sy_cravings: "Heißhunger",
-    f_goals_review: "Für heute hattest du dir vorgenommen:", f_goal_todo: "Auch als ToDo", f_goal_todo_on: "Kommt als ToDo dazu", gr_done: "geschafft", gr_partly: "teilweise", gr_not: "nicht",
+    f_goals_review: "Für heute hattest du dir vorgenommen:", f_goal_todo: "Auch als ToDo", f_resize: "Ziehen, um das Feld höher oder niedriger zu machen", f_goal_linked: "Steht auch im ToDo – „geschafft“ hakt es dort mit ab.", f_goal_todo_on: "Kommt als ToDo dazu", gr_done: "geschafft", gr_partly: "teilweise", gr_not: "nicht",
     f_sleep: "Deine Nacht", sleep_confirm: "Bestätigen", sleep_correct: "Korrigieren", sleep_skip: "Überspringen",
     sleep_ask: "Hier bin ich mir nicht ganz sicher – passt das?", sleep_learning: "Das Modell lernt noch (Nacht {n} von ~14)",
     sleep_drag: "Zieh an den Enden, um die Zeiten zu korrigieren.",
@@ -315,6 +315,15 @@ select{ appearance:none; -webkit-appearance:none; padding-right:38px; cursor:poi
   background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%23868894' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   background-repeat:no-repeat; background-position:right 14px center; }
 textarea{ min-height:96px; resize:vertical; line-height:1.5; }
+.ta-wrap textarea{ display:block; min-height:120px; resize:none; overflow-y:auto; transition:border-color .2s var(--ease), background .2s, box-shadow .2s;
+  -webkit-user-select:text; user-select:text; overscroll-behavior:contain; }
+.ta-foot{ display:grid; grid-template-columns:1fr auto 1fr; align-items:center; margin-top:2px; min-height:22px; }
+.ta-count{ font-size:11px; color:var(--c-muted); font-variant-numeric:tabular-nums; animation:mh-fade .25s; }
+.ta-count.full{ color:var(--c-amber); }
+.ta-grip{ grid-column:2; width:56px; height:22px; padding:0; background:transparent; display:grid; place-items:center; cursor:ns-resize; touch-action:none; border-radius:999px; }
+.ta-grip i{ width:36px; height:5px; border-radius:3px; background:var(--c-line); transition:background .2s var(--ease), transform .2s var(--spring); }
+@media (hover:hover){ .ta-grip:hover i{ background:var(--c-muted); } }
+.ta-grip.drag i{ background:var(--c-teal); transform:scaleX(1.15); }
 label.lbl{ font-size:13px; color:var(--c-muted); display:block; margin:0 0 6px 2px; }
 .field{ margin:0 0 18px; }
 .field.err .lbl, .field.err .q{ color:var(--c-red); }
@@ -715,7 +724,8 @@ class MHCheckin extends HTMLElement {
           ${items.length < max ? `<button class="ghost add" data-add="${fd.key}">＋ ${esc(L("add"))}</button>` : ""}`;
       }
       case "text":
-        return `<div class="q">📝 ${esc(L("f_journal"))}</div><textarea data-text="${fd.key}" maxlength="${fd.opts.maxlen || 4000}" placeholder="${esc(L("f_journal_ph"))}">${esc(v || "")}</textarea>`;
+        return `<div class="q">📝 ${esc(L("f_journal"))}</div><div class="ta-wrap"><textarea data-text="${fd.key}" maxlength="${fd.opts.maxlen || 16000}" placeholder="${esc(L("f_journal_ph"))}" spellcheck="true">${esc(v || "")}</textarea>
+          <div class="ta-foot"><span class="ta-count" aria-live="polite"></span><button type="button" class="ta-grip" data-grip="${fd.key}" aria-label="${esc(L("f_resize"))}" title="${esc(L("f_resize"))}"><i></i></button><span class="ta-count-sp"></span></div></div>`;
       case "yesno": {
         const done = v && typeof v === "object" ? v.done : v;
         const q = kid ? L("f_trained_child") : L("f_trained");
@@ -751,7 +761,7 @@ class MHCheckin extends HTMLElement {
       case "goals_review": {
         const r = v || {};
         return `<div class="q">🎯 ${esc(L("f_goals_review"))}</div>${fd.opts.goals.map((g) => `<div class="row" style="margin-bottom:8px;flex-wrap:wrap">
-          <span style="flex:1;min-width:140px">${esc(g.text)}</span><div class="segs" data-goal="${esc(g.id)}">${["done", "partly", "not"].map((o) =>
+          <span style="flex:1;min-width:140px">${esc(g.text)}${g.todo ? ` <span class="chip small" title="${esc(L("f_goal_linked"))}">📝 ${esc(L("dump_todo_short"))}</span>` : ""}</span><div class="segs" data-goal="${esc(g.id)}">${["done", "partly", "not"].map((o) =>
           `<button class="seg ${r[g.id] === o ? "on" : ""}" data-v="${o}">${esc(L("gr_" + o))}</button>`).join("")}</div></div>`).join("")}`;
       }
       case "sleep": return this.sleepHtml(fd, v);
@@ -864,8 +874,7 @@ class MHCheckin extends HTMLElement {
       ${act === "correct" ? `<div class="hint" style="margin-top:4px">${esc(L("sleep_drag"))}</div>` : ""}
       <div class="segs" data-sleep style="margin-top:10px">${["confirm", "correct", "skip"].map((a) => `<button class="seg ${act === a ? "on" : ""}" data-v="${a}">${esc(L("sleep_" + a))}</button>`).join("")}</div>`;
   }
-  bind() {
-    const R = this.shadowRoot;
+  bind(R = this.shadowRoot) {
     R.querySelectorAll("[data-slider]").forEach((box) => {
       const key = box.dataset.slider, inp = box.querySelector("input"), face = box.querySelector(".face"), val = box.querySelector(".val");
       const upd = () => {
@@ -883,7 +892,7 @@ class MHCheckin extends HTMLElement {
       inp.addEventListener("pointerdown", () => { if (this.values[key] == null) setTimeout(upd, 0); });
     });
     R.querySelectorAll("[data-choice]").forEach((g) => g.querySelectorAll("button").forEach((b) => b.addEventListener("click", () => {
-      this.set(g.dataset.choice, parseInt(b.dataset.v, 10)); this.render();
+      this.set(g.dataset.choice, parseInt(b.dataset.v, 10)); this.refreshField(g.dataset.choice);
     })));
     R.querySelectorAll("[data-list]").forEach((box) => {
       const key = box.dataset.list;
@@ -902,17 +911,17 @@ class MHCheckin extends HTMLElement {
     }));
     R.querySelectorAll("[data-add]").forEach((b) => b.addEventListener("click", () => {
       const key = b.dataset.add, items = (Array.isArray(this.values[key]) ? this.values[key] : [""]).concat([""]);
-      this.values[key] = items; this.render();
-      const ins = R.querySelectorAll(`[data-list="${key}"] input`); if (ins.length) ins[ins.length - 1].focus();
+      this.values[key] = items;
+      this.refreshField(key, () => { const ins = this.shadowRoot.querySelectorAll(`[data-list="${key}"] input`); if (ins.length) ins[ins.length - 1].focus(); });
     }));
-    R.querySelectorAll("[data-text]").forEach((ta) => ta.addEventListener("input", () => this.set(ta.dataset.text, ta.value)));
+    R.querySelectorAll("[data-text]").forEach((ta) => this.bindTextarea(ta));
     R.querySelectorAll("[data-yesno]").forEach((g) => g.querySelectorAll("button").forEach((b) => b.addEventListener("click", () => {
       const cur = this.values[g.dataset.yesno];
-      this.set(g.dataset.yesno, Object.assign({}, typeof cur === "object" && cur ? cur : {}, { done: b.dataset.v === "1" })); this.render();
+      this.set(g.dataset.yesno, Object.assign({}, typeof cur === "object" && cur ? cur : {}, { done: b.dataset.v === "1" })); this.refreshField(g.dataset.yesno);
     })));
     const ty = R.querySelector("[data-ttype]");
     if (ty) ty.querySelectorAll("button").forEach((b) => b.addEventListener("click", () => {
-      const cur = Object.assign({}, this.values.trained); cur.type = cur.type === b.dataset.v ? undefined : b.dataset.v; this.set("trained", cur); this.render();
+      const cur = Object.assign({}, this.values.trained); cur.type = cur.type === b.dataset.v ? undefined : b.dataset.v; this.set("trained", cur); this.refreshField("trained");
     }));
     const tm = R.querySelector("[data-tmin]");
     if (tm) tm.addEventListener("input", () => { const cur = Object.assign({}, this.values.trained); cur.minutes = parseInt(tm.value, 10) || undefined; this.set("trained", cur); });
@@ -920,30 +929,79 @@ class MHCheckin extends HTMLElement {
     const per = R.querySelector("[data-period]");
     if (per) {
       const cur = () => Object.assign({}, this.values.period || {});
-      per.querySelectorAll("button").forEach((b) => b.addEventListener("click", () => { const c = cur(); c.answer = b.dataset.v; this.set("period", c); this.render(); }));
+      per.querySelectorAll("button").forEach((b) => b.addEventListener("click", () => { const c = cur(); c.answer = b.dataset.v; this.set("period", c); this.refreshField("period"); }));
       const fl = R.querySelector("[data-flow]");
-      if (fl) fl.querySelectorAll("button").forEach((b) => b.addEventListener("click", () => { const c = cur(); c.flow = b.dataset.v; this.set("period", c); this.render(); }));
+      if (fl) fl.querySelectorAll("button").forEach((b) => b.addEventListener("click", () => { const c = cur(); c.flow = b.dataset.v; this.set("period", c); this.refreshField("period"); }));
       const pn = R.querySelector("[data-pain]");
-      if (pn) pn.addEventListener("change", () => { const c = cur(); c.pain = parseInt(pn.value, 10); this.set("period", c); this.render(); });
+      if (pn) pn.addEventListener("change", () => { const c = cur(); c.pain = parseInt(pn.value, 10); this.set("period", c); this.refreshField("period"); });
       const sy = R.querySelector("[data-sym]");
       if (sy) sy.querySelectorAll("button").forEach((b) => b.addEventListener("click", () => {
-        const c = cur(); const s = new Set(c.symptoms || []); s.has(b.dataset.v) ? s.delete(b.dataset.v) : s.add(b.dataset.v); c.symptoms = [...s]; this.set("period", c); this.render();
+        const c = cur(); const s = new Set(c.symptoms || []); s.has(b.dataset.v) ? s.delete(b.dataset.v) : s.add(b.dataset.v); c.symptoms = [...s]; this.set("period", c); this.refreshField("period");
       }));
     }
     R.querySelectorAll("[data-goal]").forEach((g) => g.querySelectorAll("button").forEach((b) => b.addEventListener("click", () => {
-      const c = Object.assign({}, this.values.goals_review || {}); c[g.dataset.goal] = b.dataset.v; this.set("goals_review", c); this.render();
+      const c = Object.assign({}, this.values.goals_review || {}); c[g.dataset.goal] = b.dataset.v; this.set("goals_review", c); this.refreshField("goals_review");
     })));
     const sl = R.querySelector("[data-sleep]");
     if (sl) sl.querySelectorAll("button").forEach((b) => b.addEventListener("click", () => {
       const fd = this.form.fields.find((f) => f.key === "sleep");
       const v = { action: b.dataset.v };
       if (v.action === "correct") { v.start = fd.opts.start; v.end = fd.opts.end; }
-      this.set("sleep", v); this.render();
+      this.set("sleep", v); this.refreshField("sleep");
     }));
     this.bindDump(R);
     const night = R.querySelector("[data-night]");
     if (night) this.bindNight(night);
-    R.querySelector(".save").addEventListener("click", () => this.submit());
+    const sv = R.querySelector(".save");
+    if (sv) sv.addEventListener("click", () => this.submit());
+  }
+  /* Journal: normales Textfeld (Markieren, Kopieren, Einfügen wie überall), wächst beim Schreiben mit
+     und lässt sich am Griff auf jede Höhe ziehen – mit Maus, Trackpad und Finger. */
+  bindTextarea(ta) {
+    const key = ta.dataset.text, max = parseInt(ta.getAttribute("maxlength"), 10) || 16000;
+    const wrap = ta.closest(".ta-wrap"), cnt = wrap && wrap.querySelector(".ta-count"), grip = wrap && wrap.querySelector(".ta-grip");
+    const cap = () => Math.round(window.innerHeight * 0.7);
+    const grow = () => {
+      if (ta._manual) return;                         // selbst gezogene Höhe bleibt
+      const h = Math.min(Math.max(ta.scrollHeight + 2, 120), cap());
+      if (h > ta.offsetHeight) ta.style.height = h + "px";
+    };
+    const count = () => {
+      if (!cnt) return;
+      const n = ta.value.length;
+      cnt.textContent = n > max * 0.8 ? `${n.toLocaleString(this.lang === "de" ? "de-DE" : "en-GB")} / ${max.toLocaleString(this.lang === "de" ? "de-DE" : "en-GB")}` : "";
+      cnt.classList.toggle("full", n >= max);
+    };
+    ta.addEventListener("input", () => { this.set(key, ta.value); grow(); count(); });
+    requestAnimationFrame(() => { grow(); count(); });
+    if (grip) {
+      grip.addEventListener("pointerdown", (ev) => {
+        ev.preventDefault();
+        const y0 = ev.clientY, h0 = ta.offsetHeight;
+        grip.setPointerCapture(ev.pointerId);
+        grip.classList.add("drag");
+        const move = (e) => { ta._manual = true; ta.style.height = Math.max(96, Math.min(Math.round(window.innerHeight * 0.85), h0 + e.clientY - y0)) + "px"; };
+        const up = () => { grip.classList.remove("drag"); grip.removeEventListener("pointermove", move); grip.removeEventListener("pointerup", up); grip.removeEventListener("pointercancel", up); };
+        grip.addEventListener("pointermove", move);
+        grip.addEventListener("pointerup", up);
+        grip.addEventListener("pointercancel", up);
+      });
+      grip.addEventListener("keydown", (ev) => {
+        if (ev.key !== "ArrowDown" && ev.key !== "ArrowUp") return;
+        ev.preventDefault(); ta._manual = true;
+        ta.style.height = Math.max(96, ta.offsetHeight + (ev.key === "ArrowDown" ? 40 : -40)) + "px";
+      });
+    }
+  }
+  /* Nur ein Feld neu zeichnen – Scroll-Position und Cursor der anderen Felder bleiben, wo sie sind */
+  refreshField(key, after) {
+    const box = this.shadowRoot.querySelector(`.field[data-key="${key}"]`);
+    const fd = this.form.fields.find((f) => f.key === key);
+    if (!box || !fd || key === "dump") { if (key === "dump") this.rerenderField(key, after); else this.render(); return; }
+    box.innerHTML = this.fieldHtml(fd, this.form.child);
+    box.classList.toggle("err", !!this._err[key]);
+    this.bind(box);
+    if (after) after();
   }
   bindDump(R) {
     const box = R.querySelector('.field[data-key="dump"]');

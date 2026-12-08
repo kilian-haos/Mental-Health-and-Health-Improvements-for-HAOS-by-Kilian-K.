@@ -532,7 +532,7 @@ class Person:
                 t = self.vault.texts(y) if self.vault.has_texts(y) else None
             except Locked:
                 t = None
-            goals = [{"id": g["id"], "text": g["text"]} for g in ((t or {}).get("e") or {}).get("goals") or []]
+            goals = [{"id": g["id"], "text": g["text"], "todo": bool(g.get("dump"))} for g in ((t or {}).get("e") or {}).get("goals") or []]
         tcard = None
         if tst and tst.status in (TR.RECOMMENDED, TR.OVERDUE):
             tcard = {"status": tst.status, "overdue": tst.overdue_days, "child": self.child}
@@ -593,9 +593,14 @@ class Person:
             if k in clean:
                 txt[k] = clean[k]
         if "goals" in clean:
-            txt["goals"] = [{"id": new_id()[:8], "text": g} for g in clean["goals"]]
+            prev = {BD.fold(g["text"]): g for g in ((t.get(s) or {}).get("goals") or [])}
+            txt["goals"] = []
+            for g in clean["goals"]:
+                og = prev.get(BD.fold(g)) or {}
+                txt["goals"].append({"id": og.get("id") or new_id()[:8], "text": g, **({"dump": og["dump"]} if og.get("dump") else {})})
         if "goals_review" in clean:
             n["goal_res"] = {**(n.get("goal_res") or {}), **clean["goals_review"]}
+            info["dump_done"] = self._review_to_dump(day, clean["goals_review"], n, ts)
         if "dump" in clean:
             d = clean["dump"]
             items = self.vault.get_dump()
@@ -612,15 +617,22 @@ class Person:
                     pass
             self.vault.set_dump(items)
             info["dump_added"] = len(new)
-            info["dump_done"] = len(d["done"])
+            info["dump_done"] = info.get("dump_done", 0) + len(d["done"])
         if clean.get("goals_todo") and self.mod("brain_dump"):
             items = self.vault.get_dump()
-            have = {BD.fold(n["text"]) for n, _, _, _ in BD.walk(items) if not n["done"]}
-            texts = [g for g in clean["goals_todo"] if BD.fold(g) not in have]     # nicht doppelt beim Bearbeiten
-            if texts:
-                BD.add(items, texts, ts)
-                self.vault.set_dump(items)
-            info["dump_added"] = info.get("dump_added", 0) + len(texts)
+            have = {BD.fold(x["text"]): x["id"] for x, _, _, _ in BD.walk(items) if not x["done"]}
+            added = 0
+            for g in clean["goals_todo"]:
+                iid = have.get(BD.fold(g))                                   # nicht doppelt beim Bearbeiten
+                if iid is None:
+                    iid = BD.add(items, [g], ts)[0]["id"]
+                    have[BD.fold(g)] = iid
+                    added += 1
+                for goal in txt.get("goals") or []:
+                    if goal["text"] == g:
+                        goal["dump"] = iid
+            self.vault.set_dump(items)
+            info["dump_added"] = info.get("dump_added", 0) + added
         if late:
             num["late"] = True
         old = n.get(s)
@@ -652,6 +664,54 @@ class Person:
         if slot == "evening":
             self.learn_day(day)
         return {}, info
+
+    def _goal_links(self, day: date) -> dict[str, str]:
+        """{goal id: brain dump item id} for the intentions set the evening before `day`."""
+        y = (day - timedelta(days=1)).isoformat()
+        try:
+            t = self.vault.texts(y) if self.vault.has_texts(y) else None
+        except Locked:
+            return {}
+        return {g["id"]: g["dump"] for g in ((t or {}).get("e") or {}).get("goals") or [] if g.get("dump")}
+
+    def _review_to_dump(self, day: date, review: dict[str, str], n: dict, ts: str) -> int:
+        """'Done' in the evening review ticks the linked to-do. Changing the answer later un-ticks it again –
+        but only if the review ticked it (a tick you set yourself stays)."""
+        links = self._goal_links(day)
+        if not links or not self.mod("brain_dump"):
+            return 0
+        items = self.vault.get_dump()
+        ticked = set(n.get("goal_dump") or [])
+        changed = 0
+        for gid, res in review.items():
+            iid = links.get(gid)
+            if not iid:
+                continue
+            try:
+                node = BD.find(items, iid)[0]
+            except BD.DumpError:
+                continue                                             # inzwischen gelöscht
+            if res == "done" and not node["done"]:
+                BD.set_done(items, iid, True, ts)
+                ticked.add(iid)
+                changed += 1
+            elif res != "done" and node["done"] and iid in ticked:
+                BD.set_done(items, iid, False, ts)
+                ticked.discard(iid)
+        n["goal_dump"] = sorted(ticked)
+        self.vault.set_dump(items)
+        return changed
+
+    def goal_prefill(self, day: date) -> dict[str, str]:
+        """Evening review: intentions whose to-do is already ticked are pre-selected as 'done'."""
+        links = self._goal_links(day)
+        if not links or not self.mod("brain_dump"):
+            return {}
+        try:
+            done = {x["id"] for x, _, _, _ in BD.walk(self.vault.get_dump()) if x["done"]}
+        except Locked:
+            return {}
+        return {gid: "done" for gid, iid in links.items() if iid in done}
 
     def dump_preview(self, today: date | None = None) -> dict | None:
         if not self.mod("brain_dump"):

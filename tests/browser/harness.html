@@ -142,8 +142,8 @@ const form = (slot) => ({ slot, day: TODAY, allowed: true, late: false, open: tr
   ] : [
     { key: "mood", type: "scale10", required: true }, { key: "energy", type: "scale10", required: false }, { key: "health", type: "scale10", required: false },
     { key: "good", type: "texts", required: true, opts: { min: 1, max: 3, maxlen: 200 } }, { key: "bad", type: "texts", required: true, opts: { min: 1, max: 2, maxlen: 200 } },
-    { key: "goals_review", type: "goals_review", required: false, opts: { goals: [{ id: "g1", text: LANG === "de" ? "Früher ins Bett" : "Go to bed earlier" }] } },
-    { key: "goals", type: "texts", required: false, opts: { min: 0, max: 3, maxlen: 200, to_dump: !child } }, { key: "journal", type: "text", required: false, opts: { maxlen: 4000 } },
+    { key: "goals_review", type: "goals_review", required: false, opts: { goals: [{ id: "g1", text: LANG === "de" ? "Früher ins Bett" : "Go to bed earlier", todo: true }] } },
+    { key: "goals", type: "texts", required: false, opts: { min: 0, max: 3, maxlen: 200, to_dump: !child } }, { key: "journal", type: "text", required: false, opts: { maxlen: 16000 } },
     { key: "dump", type: "dump", required: false, opts: { open: JSON.parse(JSON.stringify(dumpItems.filter((x) => !x.done))) } },
     { key: "trained", type: "yesno", required: true, opts: { types: ["strength", "cardio", "endurance", "mobility", "team", "other"] } },
     ...(child ? [] : [{ key: "weight", type: "number", required: false, opts: { min: 2, max: 400, step: 0.1, unit: "kg", due: "warn" } },

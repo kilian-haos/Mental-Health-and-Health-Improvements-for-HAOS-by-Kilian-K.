@@ -1063,7 +1063,10 @@ class MHPanel extends HTMLElement {
     this._sheetOpen = true;
     const close = () => { sh.remove(); this._sheetOpen = false; const u = new URL(location.href); if (u.searchParams.has("checkin")) { u.searchParams.delete("checkin"); history.replaceState(null, "", u.pathname + u.search); } };
     sh.querySelector(".x").addEventListener("click", close);
-    sh.addEventListener("click", (ev) => { if (ev.target === sh) close(); });
+    // nur schließen, wenn der Klick auch auf dem Hintergrund begonnen hat (Text markieren und daneben loslassen schließt nicht)
+    let downOnScrim = false;
+    sh.addEventListener("pointerdown", (ev) => { downOnScrim = ev.target === sh; });
+    sh.addEventListener("click", (ev) => { if (ev.target === sh && downOnScrim) close(); downOnScrim = false; });
     const el = sh.querySelector("mh-checkin");
     el.hass = this._hass;
     el.load(slot, day || undefined);

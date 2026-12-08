@@ -222,7 +222,7 @@ def ws_draft(hass: HomeAssistant, connection: Any, msg: dict) -> None:
     if not p:
         return
     data = msg.get("data")
-    if data is not None and len(json.dumps(data)) > 20000:
+    if data is not None and len(json.dumps(data)) > 120000:      # Entwurf inkl. langem Journal
         connection.send_error(msg["id"], "too_large", "Draft too large")
         return
     try:

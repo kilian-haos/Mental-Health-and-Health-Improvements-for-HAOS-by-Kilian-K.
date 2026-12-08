@@ -191,6 +191,12 @@ class Checkin(unittest.TestCase):
         self.assertEqual(clean["trained"], {"done": True, "type": "cardio", "minutes": 30})
         self.assertEqual(clean["journal"], "hi")
 
+    def test_journal_four_times_longer(self):
+        form = C.build_form(C.FormContext("evening", self.MODS))
+        self.assertEqual(next(f for f in form if f.key == "journal").opts["maxlen"], 16000)
+        clean, _ = C.validate(form, {"mood": 7, "good": ["a"], "bad": ["b"], "trained": {"done": False}, "journal": "x" * 20000})
+        self.assertEqual(len(clean["journal"]), 16000)
+
     def test_disabled_modules_disappear(self):
         mods = {k: False for k in self.MODS} | {"mood": True}
         form = C.build_form(C.FormContext("evening", mods))

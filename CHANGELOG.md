@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.4.1 – 2026-12-08
+
+- **Intentions and to-dos belong together**:
+  - An intention that was also added as a to-do is marked in the evening review.
+  - Answering "done" ticks the to-do off in the brain dump. Changing the answer later un-ticks it again, but only if the review ticked it; a tick you set yourself stays.
+  - A to-do you already ticked during the day pre-selects "done" in the review.
+  - Editing the evening entry keeps intentions and their link (no duplicates, no lost answers).
+- **Journal four times longer**: up to 16,000 characters. A counter appears shortly before the limit.
+- **Journal behaves like a normal text field**: the cursor no longer jumps, and selecting, copying and pasting work as usual.
+  - Choosing an answer in the check-in only redraws that one question, so the scroll position, cursor and selection elsewhere stay put.
+  - Selecting text and releasing the mouse outside the check-in window no longer closes it.
+- **Journal grows as you write** and has a drag handle below it to make it taller or shorter. It works the same with mouse, trackpad and finger, on Mac, PC, phone and in the app (also with the arrow keys).
+
 ## 1.4.0 – 2026-12-08
 
 - **Smoother animations**:
