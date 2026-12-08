@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.4.3 – 2026-12-08
+
+- **Account link with a prominent notification**:
+  - When an account is to be linked with a person, all of that person's devices get a high-priority notification. "Confirm" opens the app right at the confirmation; "Decline" works straight from the notification.
+  - Confirming always happens in the app while logged in as that person. A plain notification button could be triggered by any admin through the developer tools.
+  - Until it is answered, a highlighted notice appears on every page of the panel. The notification disappears once the link is answered.
+- **Instant page changes**:
+  - After the first page has loaded, the other pages are preloaded quietly in the background. Switching then shows them immediately.
+  - Fresh data is fetched at the same time and drawn in quietly, without animation, only if something changed.
+  - Fading out the old page is quicker (0.15 s); popping in keeps its pace.
+- **Notifications always follow the device mode**: sound and vibration depend on the phone (ring, vibrate, silent). Android uses a normal channel and never the alarm stream. The iOS level "critical", which would ignore mute and Do Not Disturb, is no longer offered. A stored "critical" becomes "time-sensitive", which still respects the mute switch and only breaks through a Focus if you allow it for the Home Assistant app.
+
 ## 1.4.2 – 2026-12-08
 
 - **Fixed: cards briefly flashed once more from top to bottom after a page change.** After the new pop-in animation, the old, simpler fade-in of the cards ran again. It is now removed completely before the new animation starts; the data is loaded before anything animates.

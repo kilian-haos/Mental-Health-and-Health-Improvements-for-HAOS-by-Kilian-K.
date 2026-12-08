@@ -6,7 +6,7 @@
 const SELF_URL = import.meta.url;
 (() => {
 if (window.__MH) return;
-const VERSION = "1.4.2";
+const VERSION = "1.4.3";
 const DOMAIN = "mental_health";
 const PANEL = "/mental-health";
 

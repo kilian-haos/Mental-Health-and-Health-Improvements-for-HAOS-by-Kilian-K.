@@ -623,6 +623,25 @@ class Profile(Base):
         self.assertFalse(any(k.startswith("missing_") for k in H.ISSUES))
 
 
+class DeviceModeRespected(Base):
+    """Ton/Vibration richten sich immer nach dem Gerät: kein Alarm-Kanal, nie iOS "critical"."""
+
+    def test_payloads(self):
+        from custom_components.mental_health.notifier import build_payload
+        for platform in ("android", "ios"):
+            for lvl in ("time-sensitive", "critical"):
+                d = build_payload({"kind": "service", "service": "notify.mobile_app_x"}, platform, title="t", message="m",
+                                  tag="mh_x_morning_0", url="/u", persist=True, importance="high", ios_level=lvl,
+                                  channel="Mental Health", actions=[], alert=True)
+                js = json.dumps(d)
+                for bad in ("alarm_stream", "media_stream", "critical"):
+                    self.assertNotIn(bad, js)
+
+    def test_stored_critical_becomes_time_sensitive(self):
+        self.rt.update_profile(self.kilian.pid, {"notify": {"ios_level": "critical"}}, self.rt.viewer(ADMIN))
+        self.assertEqual(self.kilian.profile["notify"]["ios_level"], "time-sensitive")
+
+
 class LinkedAccounts(Base):
     def setUp(self):
         super().setUp()
@@ -662,6 +681,35 @@ class LinkedAccounts(Base):
         self.aw(self.rt.async_link_user(self.anna.pid, "u_kilian2", ADMIN))
         self.rt.confirm_link(self.anna, "u_kilian2", True)             # bestätigt
         self.assertIs(self.rt.person_for_user("u_kilian2"), self.anna)
+
+    def test_pending_link_notifies_all_devices(self):
+        self.hass.services.calls.clear()
+        res = self.aw(self.rt.async_link_user(self.kilian.pid, "u_kilian2", LENA))     # nicht Kilian selbst -> Bestätigung
+        self.assertEqual(res["state"], "pending")
+        self.assertEqual(res["notified"], 2)                                          # beide Geräte
+        sent = [c for c in self.hass.services.calls if "_link_" in str((c[2].get("data") or {}).get("tag"))]
+        self.assertEqual(len(sent), 2)
+        acts = sent[0][2]["data"]["actions"]
+        self.assertEqual(acts[0]["action"], "URI")
+        self.assertIn("link=u_kilian2", acts[0]["uri"])                              # Bestätigen öffnet die App
+        self.assertEqual(acts[1]["action"], f"MH_LDENY_{self.kilian.pid}_u_kilian2")
+        self.assertNotIn("CONFIRM", json.dumps(acts).upper().replace("BESTÄTIGEN", ""))  # keine Zustimmung per Ereignis
+        self.assertEqual(self.rt.me_payload(ADMIN)["link_pending"], [{"id": "u_kilian2", "name": "Kilian (Admin)"}])
+        # Ablehnen direkt aus der Benachrichtigung
+        self.hass.bus.fire("mobile_app_notification_action", {"action": f"MH_LDENY_{self.kilian.pid}_u_kilian2"})
+        self.aw(self.hass.drain())
+        self.assertEqual(self.kilian.profile["link_pending"], [])
+        self.assertIsNone(self.rt.person_for_user("u_kilian2"))
+
+    def test_confirm_clears_notification(self):
+        self.aw(self.rt.async_link_user(self.kilian.pid, "u_kilian2", LENA))
+        self.hass.services.calls.clear()
+        self.rt.confirm_link(self.kilian, "u_kilian2", True)
+        self.aw(self.hass.drain())
+        self.assertIs(self.rt.person_for_user("u_kilian2"), self.kilian)
+        self.assertEqual(self.rt.me_payload(ADMIN)["link_pending"], [])
+        cleared = [c for c in self.hass.services.calls if "clear_notification" in json.dumps(c)]
+        self.assertTrue(cleared)
 
     def test_rules(self):
         with self.assertRaises(ValueError) as cm:                     # gehört schon jemandem

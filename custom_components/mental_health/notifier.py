@@ -22,6 +22,7 @@ from .const import NOTIFY_TAG, PANEL_URL_PATH, RESEND_MAX_PER_WINDOW, RESEND_MIN
 _LOGGER = logging.getLogger(__name__)
 TAG_RE = re.compile(r"^mh_([A-Za-z0-9]+)_(morning|evening|test|weekly)_(\d+)$")
 LATER_RE = re.compile(r"^MH_LATER_([A-Za-z0-9]+)_(morning|evening)_(\d+)$")
+LINK_ACTION_RE = re.compile(r"^MH_LDENY_([A-Za-z0-9]+)_([A-Za-z0-9_-]+)$")   # Person-ID ohne "_", Konto-ID beliebig
 DUMP_ACTION_RE = re.compile(r"^MH_(DLATER|DDONE)_([A-Za-z0-9]+)_([A-Za-z0-9]+)$")
 
 
@@ -42,6 +43,8 @@ def parse_tag(tag: Any) -> tuple[str, str, int] | None:
 
 
 def deep_link(kind: str) -> str:
+    if kind == "link":
+        return f"/{PANEL_URL_PATH}?view=link"
     if kind.startswith("dump"):
         return f"/{PANEL_URL_PATH}?view=dump"
     return f"/{PANEL_URL_PATH}?checkin={kind}" if kind in ("morning", "evening") else f"/{PANEL_URL_PATH}"
@@ -53,6 +56,9 @@ def build_payload(target: dict, platform: str, *, title: str, message: str, tag:
     """alert=True: play a sound again although a notification with this tag is already shown (reminders).
     Re-sends after a swipe-away stay silent (alert_once)."""
     """Service data for one target (mobile_app Android/iOS, generic notify, script)."""
+    # Ton und Vibration folgen immer dem Gerätemodus: normaler Kanal (kein alarm_stream), iOS nie "critical"
+    if ios_level not in ("time-sensitive", "active", "passive"):
+        ios_level = "time-sensitive"
     if target["kind"] == "service" and target["service"].startswith("notify.mobile_app_"):
         data: dict[str, Any] = {"tag": tag, "url": url, "clickAction": url}
         if platform == "android":

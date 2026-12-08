@@ -156,7 +156,7 @@ def normalize_person(raw: dict, pid: str | None = None) -> dict:
             "sleep_gap_min": int(_num(sched.get("sleep_gap_min"), 5, 90, DEFAULT_SLEEP_GAP_MIN)),
         },
         "targets": targets,
-        "notify": {**DEFAULT_NOTIFY, **{k: v for k, v in (r.get("notify") or {}).items() if k in DEFAULT_NOTIFY}},
+        "notify": _notify(r.get("notify")),
         "pause": r.get("pause") if isinstance(r.get("pause"), dict) else None,   # {"from": day, "until": day|None}
         "llm_child_allowed": _bool(r.get("llm_child_allowed"), False),
         "llm_consent": _bool(r.get("llm_consent"), False),
@@ -219,6 +219,19 @@ def normalize_settings(raw: dict | None) -> dict:
                 s[k]["auto"] = "weekly"
             s[k]["keep"] = int(_num(s[k]["keep"], 1, 60, 8))
     return s
+
+
+IOS_LEVELS = ("time-sensitive", "active", "passive")      # bewusst ohne "critical": der Gerätemodus (lautlos, vibrieren) gilt immer
+ANDROID_IMPORTANCE = ("high", "default", "low")
+
+
+def _notify(raw: Any) -> dict:
+    n = {**DEFAULT_NOTIFY, **{k: v for k, v in (raw or {}).items() if k in DEFAULT_NOTIFY}} if isinstance(raw, dict) else dict(DEFAULT_NOTIFY)
+    if n.get("ios_level") not in IOS_LEVELS:
+        n["ios_level"] = "time-sensitive"
+    if n.get("importance") not in ANDROID_IMPORTANCE:
+        n["importance"] = "high"
+    return n
 
 
 def _accounts(raw: Any, primary: str | None) -> list[dict]:

@@ -46,7 +46,7 @@ from .logic.sleep.sources import (
     prob_value,
 )
 from .logic.analysis import health_score as HS
-from .notifier import DUMP_ACTION_RE, LATER_RE, Notifier, parse_tag, slugify
+from .notifier import DUMP_ACTION_RE, LATER_RE, LINK_ACTION_RE, Notifier, parse_tag, slugify
 from .person import Clock, Person, analysis, weight_card
 from .storage import (
     Locked, PersonVault, decrypt_model, encrypt_model, migrate_config, migrate_model_store, migrate_person_store,
@@ -275,7 +275,26 @@ class MHRuntime:
             state = "pending"
         self._store_profile(p, prof)
         self.config["requests"].pop(user_id, None)
+        if state == "pending":
+            res = {"ok": True, "state": state, "notified": await self.send_link_request(p, entry)}
+            return res
         return {"ok": True, "state": state}
+
+    async def send_link_request(self, p: Person, entry: dict) -> int:
+        """Prominent notification to all devices of the person: 'Confirm' opens the app right at the
+        confirmation (needs the person's login – a plain notification action could be faked by any admin
+        via the developer tools), 'Decline' works straight from the notification."""
+        if not p.profile["targets"]:
+            return 0
+        url = f"/{PANEL_URL_PATH}?link={entry['id']}"
+
+        def actions(idx: int) -> list[dict]:
+            return [{"action": "URI", "title": self.t("n_link_confirm"), "uri": url},
+                    {"action": f"MH_LDENY_{p.pid}_{entry['id']}", "title": self.t("n_link_deny")}]
+        return await self.notifier.send(
+            p.pid, "link", p.profile["targets"], title=self.t("n_link_title"),
+            message=self.t("n_link_msg", name=entry.get("name") or entry["id"]), persist=True, importance="high",
+            ios_level="time-sensitive", channel=self.t("n_link_channel"), actions_for=actions, alert=True)
 
     def unlink_user(self, pid: str, user_id: str) -> None:
         p = self.persons.get(pid)
@@ -298,6 +317,8 @@ class MHRuntime:
         if accept and self.person_for_user(user_id) is None:
             prof["linked_users"] = [x for x in prof.get("linked_users") or [] if x["id"] != user_id] + [entry]
         self._store_profile(p, prof)
+        if not prof["link_pending"]:
+            self.hass.async_create_task(self.notifier.clear(p.pid, "link", p.profile["targets"]))
 
     def _store_profile(self, p: Person, prof: dict) -> None:
         new = normalize_person(prof, p.pid)
@@ -1247,6 +1268,12 @@ class MHRuntime:
     @callback
     def _on_action(self, event: Event) -> None:
         action = str(event.data.get("action") or "")
+        lk = LINK_ACTION_RE.match(action)
+        if lk:
+            p = self.persons.get(lk.group(1))
+            if p is not None and any(x["id"] == lk.group(2) for x in p.profile.get("link_pending") or []):
+                self.confirm_link(p, lk.group(2), False)        # nur Ablehnen geht direkt aus der Benachrichtigung
+            return
         d = DUMP_ACTION_RE.match(action)
         if d:
             self._on_dump_action(d.group(1), d.group(2), d.group(3))
@@ -1700,6 +1727,7 @@ class MHRuntime:
             return {**base, "setup": False,
                     "request": {"ts": req["ts"], "next": req["ts"] + self.settings["request_cooldown_h"] * 3600} if req else None}
         has_pin = self.keyring.has_pin(p.pid)
+        base["link_pending"] = [{"id": x["id"], "name": x.get("name") or x["id"]} for x in p.profile.get("link_pending") or []]
         return {**base, "setup": True, "pid": p.pid, "name": p.name, "child": p.child, "has_pin": has_pin,
                 "rights": PM.rights_map(v, p.rights), "modules": {k: p.mod(k) for k in MODULES},
                 "picture": self._picture(p)}

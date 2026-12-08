@@ -132,7 +132,9 @@ Object.assign(M.I18N.en, {
   ln_primary: "main account", ln_linked: "linked", ln_pending: "waiting for confirmation", ln_add: "Link an account …", ln_btn: "Link",
   ln_done: "Linked ✓", ln_sent: "Sent – {name} confirms it in their profile.", ln_ask: "The account “{name}” is to be linked with you – you then see your own data there too.",
   ln_accept: "Confirm", ln_decline: "Decline", ln_remove_confirm: "Unlink the account “{name}”? It then no longer sees this data.", ln_none: "No other accounts available.",
-  ln_own_hint: "With each of these accounts you see your own data.", ln_err_has_person: "This account already belongs to another person.",
+  ln_own_hint: "With each of these accounts you see your own data.", ln_banner_title: "Confirm account link",
+  ln_banner_text: "The account “{name}” is to be linked with you. With it you then see your own data too. Only confirm if it is your account.",
+  ln_dialog: "Link the account “{name}” with you? With it you then see your own data too.", ln_err_has_person: "This account already belongs to another person.",
   a_status: "Status", a_choose_person: "Choose a person (only persons with a linked user)", a_no_user: "no user", a_taken: "set up",
   a_child: "Child mode", a_child_hint: "Guide value: up to about 12 years. Simpler language, emoji scale, no weight rating.",
   a_child_suggest: "Age {n} – child mode suggested.", a_can_edit: "May edit own data", a_create: "Create", a_created: "{name} is set up ✓",
@@ -276,7 +278,9 @@ Object.assign(M.I18N.de, {
   ln_primary: "Hauptkonto", ln_linked: "verknüpft", ln_pending: "wartet auf Bestätigung", ln_add: "Konto verknüpfen …", ln_btn: "Verknüpfen",
   ln_done: "Verknüpft ✓", ln_sent: "Gesendet – {name} bestätigt es im eigenen Profil.", ln_ask: "Das Konto „{name}“ soll mit dir verknüpft werden – dort siehst du dann auch deine Daten.",
   ln_accept: "Bestätigen", ln_decline: "Ablehnen", ln_remove_confirm: "Konto „{name}“ trennen? Es sieht diese Daten dann nicht mehr.", ln_none: "Keine weiteren Konten verfügbar.",
-  ln_own_hint: "Mit jedem dieser Konten siehst du deine eigenen Daten.", ln_err_has_person: "Dieses Konto gehört schon zu einer anderen Person.",
+  ln_own_hint: "Mit jedem dieser Konten siehst du deine eigenen Daten.", ln_banner_title: "Kontoverknüpfung bestätigen",
+  ln_banner_text: "Das Konto „{name}“ soll mit dir verknüpft werden. Damit siehst du dann auch deine Daten. Nur bestätigen, wenn es dein Konto ist.",
+  ln_dialog: "Konto „{name}“ mit dir verknüpfen? Damit siehst du dann auch deine Daten.", ln_err_has_person: "Dieses Konto gehört schon zu einer anderen Person.",
   a_status: "Status", a_choose_person: "Person wählen (nur Personen mit verknüpftem Benutzer)", a_no_user: "kein Benutzer", a_taken: "eingerichtet",
   a_child: "Kindermodus", a_child_hint: "Richtwert: bis ca. 12 Jahre. Einfachere Sprache, Emoji-Skala, keine Gewichtswertung.",
   a_child_suggest: "Alter {n} – Kindermodus empfohlen.", a_can_edit: "Darf eigene Daten bearbeiten", a_create: "Anlegen", a_created: "{name} ist eingerichtet ✓",
@@ -504,6 +508,15 @@ canvas.model{ width:100%; height:280px; display:block; border-radius:var(--rad-i
 .lock{ display:grid; place-items:center; align-content:center; min-height:60vh; text-align:center; gap:12px; }
 .lock .sub{ max-width:420px; }
 .ln-row .chip{ flex:0 0 auto; }
+.linkreq{ display:flex; gap:16px; align-items:flex-start; border:1.5px solid color-mix(in srgb, var(--c-teal) 55%, transparent);
+  background:linear-gradient(135deg, color-mix(in srgb, var(--c-teal) 13%, var(--c-surface)), var(--c-surface) 70%); }
+.linkreq .lr-ic{ flex:0 0 auto; width:48px; height:48px; border-radius:50%; display:grid; place-items:center; font-size:22px; background:var(--c-active); position:relative; }
+.linkreq .lr-ic::after{ content:""; position:absolute; inset:-5px; border-radius:50%; border:2px solid var(--c-teal); opacity:0; animation:mh-ring 2.4s ease-in-out infinite; }
+.linkreq .lr-body{ flex:1; min-width:0; }
+.linkreq h3{ margin:2px 0 6px; }
+.linkreq .lr-text{ font-size:14px; line-height:1.5; }
+.linkreq .row{ margin-top:14px; justify-content:flex-end; gap:8px; flex-wrap:wrap; }
+.linkreq.out{ animation:mh-out .28s var(--ease) forwards; }
 .lock .row{ justify-content:center; flex-wrap:wrap; gap:8px; }
 .lock .lk-ic{ font-size:46px; animation:mh-breathe 4s ease-in-out infinite; display:inline-block; }
 .tab.lk, nav.bottom button.lk{ opacity:.7; }
@@ -792,6 +805,9 @@ function bindStepper(box, onChange) {
   });
 }
 
+// Lese-Abfragen mit Zwischenspeicher (sofortiger Seitenwechsel) und weitere, die nichts verändern
+const SWR_TYPES = new Set(["dashboard", "insights", "family", "profile", "admin", "dump", "admin_users"]);
+const READ_TYPES = new Set(["me", "search", "day", "sleep_model", "source_preview", "export", "backup_preview", "unlock", "test_notification", "llm"]);
 const TAB_ICONS = { today: "☀️", insights: "✨", history: "🗓️", family: "🏡", profile: "👤", admin: "🛠️" };
 const KINDS = ["binary", "numeric", "enum", "probability", "aux"];
 const AUX_ROLES = ["screen", "charging", "light", "away_motion", "room", "home"];
@@ -823,6 +839,7 @@ class MHPanel extends HTMLElement {
   async boot() {
     this.watchPopups();
     this._pageKey = null;
+    this._cache = new Map();
     this.shadowRoot.innerHTML = `<style>${CSS}${PCSS}</style><div class="center" style="min-height:60vh"><div class="spinner"></div></div>`;
     try { this._me = await this.api.call("me"); } catch (e) {
       this.shadowRoot.innerHTML = `<style>${CSS}${PCSS}</style><div class="center" style="min-height:60vh">${esc(this.t("not_loaded"))}</div>`;
@@ -833,7 +850,10 @@ class MHPanel extends HTMLElement {
     if (!this._me.setup && this.tab !== "admin") this.tab = "today";
     this._subscribe();
     await this.render();
+    clearTimeout(this._pfT);
+    this._pfT = setTimeout(() => this.prefetch(), 900);
     if (q.get("view") === "dump" && this._me.setup) { this.sub = "dump"; this.render(true); }
+    if ((q.get("link") || q.get("view") === "link") && this._me.setup) this.linkFromNotification(q.get("link"));
     const ci = q.get("checkin");
     if (ci && this._me.setup && (ci === "morning" || ci === "evening")) this.openCheckin(ci);
   }
@@ -872,8 +892,58 @@ class MHPanel extends HTMLElement {
     toast(this.shadowRoot, this.t("locked_now"));
     this.boot();
   }
+  /* Seitenwechsel sofort: Lese-Abfragen kommen beim Wechsel aus dem Zwischenspeicher (vorgeladen), frische Daten
+     werden im Hintergrund geholt und – nur wenn sich etwas geändert hat – still nachgezeichnet. */
   call(type, data, admin) {
-    return this.api.call(type, data, { admin, onLocked: () => this.unlock(), onAdminLocked: () => this.adminUnlock() });
+    const opts = { admin, onLocked: () => this.unlock(), onAdminLocked: () => this.adminUnlock() };
+    if (!SWR_TYPES.has(type)) {
+      if (!READ_TYPES.has(type)) this._cache = new Map();          // etwas geändert -> Zwischenspeicher verwerfen
+      return this.api.call(type, data, opts);
+    }
+    this._cache = this._cache || new Map();
+    const key = `${type}|${JSON.stringify(data || {})}|${admin ? 1 : 0}`;
+    const hit = this._cache.get(key);
+    if (hit && this._cacheOnly) return Promise.resolve(JSON.parse(hit));
+    const pk = this._pageKey;
+    const fresh = this.api.call(type, data, opts).then((r) => {
+      const js = JSON.stringify(r);
+      this._cache.set(key, js);
+      if (hit && hit !== js && this._swrServed && this._swrServed.has(key)) this.quietRefresh(pk);
+      return r;
+    });
+    if (this._swr && hit) {
+      (this._swrServed = this._swrServed || new Set()).add(key);
+      fresh.catch((e) => this.revalidateFailed(e));
+      return Promise.resolve(JSON.parse(hit));
+    }
+    return fresh;
+  }
+  /* frische Daten weichen vom Zwischenspeicher ab -> still nachzeichnen (keine Animation, nicht beim Tippen) */
+  quietRefresh(pk) {
+    clearTimeout(this._qrT);
+    this._qrT = setTimeout(() => whenIdle(this, this.shadowRoot, async () => {
+      if (this._pageKey !== pk || this._sheetOpen) return;
+      this._live = true; this._cacheOnly = true;
+      try { await this.render(true); } finally { this._cacheOnly = false; this._swrServed = new Set(); }
+    }), 60);
+  }
+  revalidateFailed(e) {
+    this._cache = new Map();
+    if (e && (e.code === "locked" || e.code === "admin_locked")) {
+      this.api.call("me").then((m) => { this._me = m; this._pageKey = null; this.render(true); }).catch(() => {});
+    }
+  }
+  /* nach dem ersten Laden die anderen Seiten leise vorladen – ohne PIN-Abfrage */
+  prefetch() {
+    const me = this._me || {}, areas = me.areas || {};
+    if (!me.setup) return;
+    const jobs = { insights: [["dashboard"], ["insights"]], history: [["dashboard"]], family: [["family"]], profile: [["profile", {}]], admin: [["admin", {}, true]] };
+    this._cache = this._cache || new Map();
+    this.tabs().filter((k) => areas[k] !== false && k !== this.tab && jobs[k]).forEach((k) => jobs[k].forEach(([type, data, admin]) => {
+      const key = `${type}|${JSON.stringify(data || {})}|${admin ? 1 : 0}`;
+      if (this._cache.has(key)) return;
+      this.api.call(type, data, { admin }).then((r) => this._cache.set(key, JSON.stringify(r))).catch(() => {});
+    }));
   }
 
   /* ---------------------------------------------------------- Gerüst */
@@ -912,20 +982,23 @@ class MHPanel extends HTMLElement {
     this._pageKey = pageKey;
     const leaving = pageChange && main.children.length && !main.querySelector(".spinner") ? this.pageOut(main) : null;
     // Bereich gesperrt? Der Server sagt in me.areas, was gerade offen ist.
-    if (areas[this.tab] === false) { this.sub = null; if (leaving) await leaving; this.lockScreen(main); if (pageChange) this.pageIn(main); return; }
+    if (areas[this.tab] === false) { this.sub = null; if (leaving) await leaving; this.lockScreen(main); this.linkBanner(main); if (pageChange) this.pageIn(main); return; }
+    this._swr = pageChange;
     try {
       const html = this.sub === "dump" ? await this.page_dump() : await this["tab_" + this.tab](quiet);
+      this._swr = false;
       const live = this._live;
       this._live = false;
       if (html != null) {
         if (leaving) await leaving;
         const restore = keepInputs(main);
-        main.innerHTML = html; this.afterRender(main, live); restore(main); this.noticeBanner(main);
+        main.innerHTML = html; this.afterRender(main, live); restore(main); this.noticeBanner(main); this.linkBanner(main);
         if (live) settle(main);                // Live-Update: nichts fährt neu herein
         else if (pageChange) this.pageIn(main); // neue Seite: Karten ploppen nacheinander ein
         else settle(main);                     // gleiche Seite neu gezeichnet: ruhig bleiben
       }
     } catch (e) {
+      this._swr = false;
       if (e && e.code === "locked") {
         main.innerHTML = `<div class="sec wide lock"><div style="font-size:46px">🔒</div><div class="title">${esc(L("pin_title"))}</div><div class="sub">${esc(L("pin_sub"))}</div><button class="primary unl">${esc(L("pin_title"))}</button></div>`;
         main.querySelector(".unl").addEventListener("click", () => this.unlock().then(() => this.render()).catch(() => {}));
@@ -947,7 +1020,7 @@ class MHPanel extends HTMLElement {
     const kids = [...main.children];
     return Promise.all(kids.map((el, i) => el.animate(
       [{ opacity: 1, transform: "none", filter: "blur(0)" }, { opacity: 0, transform: "scale(.975)", filter: "blur(5px)" }],
-      { duration: 210, delay: Math.min(i * 12, 60), easing: "cubic-bezier(.4,0,1,1)", fill: "forwards" }).finished.catch(() => {}))).catch(() => {});
+      { duration: 150, delay: Math.min(i * 8, 40), easing: "cubic-bezier(.4,0,1,1)", fill: "forwards" }).finished.catch(() => {}))).catch(() => {});
   }
   /* Neue Seite: Karten von oben links nach unten rechts nacheinander mit Fade, Zoom und Blur */
   pageIn(main) {
@@ -995,6 +1068,29 @@ class MHPanel extends HTMLElement {
     this.render();
   }
   goTab(k) { this.tab = k; lsSet("mh_tab", k); this.sub = null; this.render(); }
+  /* Offene Kontoverknüpfung: deutlich hervorgehoben auf jeder Seite, bis bestätigt oder abgelehnt */
+  linkBanner(main) {
+    const me = this._me || {}, L = (k, v) => this.t(k, v);
+    const list = me.link_pending || [];
+    if (!list.length || main.querySelector(".linkreq")) return;
+    main.insertAdjacentHTML("afterbegin", list.map((x) => `<section class="sec wide linkreq" role="alert" data-lid="${esc(x.id)}">
+      <div class="lr-ic"><span>🔗</span></div><div class="lr-body"><h3>${esc(L("ln_banner_title"))}</h3><div class="lr-text">${esc(L("ln_banner_text", { name: x.name }))}</div>
+      <div class="row"><button class="ghost" data-lrv="0">${esc(L("ln_decline"))}</button><button class="primary pulse" data-lrv="1">${esc(L("ln_accept"))}</button></div></div></section>`).join(""));
+    main.querySelectorAll(".linkreq").forEach((box) => box.querySelectorAll("[data-lrv]").forEach((b) => b.addEventListener("click", () => this.linkAnswer(box.dataset.lid, b.dataset.lrv === "1", box))));
+  }
+  async linkAnswer(uid, accept, box) {
+    try { await this.call("link_confirm", { user_id: uid, accept }); } catch (e) { toast(this.shadowRoot, this.t("error")); return; }
+    if (box) { box.classList.add("out"); setTimeout(() => box.remove(), 300); }
+    try { this._me = await this.api.call("me"); } catch (e) { /* bleibt */ }
+    toast(this.shadowRoot, accept ? this.t("ln_done") : this.t("ln_decline"));
+    if (this.tab === "profile") this.render(true);
+  }
+  /* Direkt aus der Benachrichtigung (?link=<Konto>): gleich die Bestätigung zeigen */
+  async linkFromNotification(uid) {
+    const x = (this._me.link_pending || []).find((y) => y.id === uid) || (this._me.link_pending || [])[0];
+    if (!x) return;
+    if (await this.confirm(this.t("ln_dialog", { name: x.name }), this.t("ln_accept"))) this.linkAnswer(x.id, true, this.shadowRoot.querySelector(`.linkreq[data-lid="${window.CSS.escape(x.id)}"]`));
+  }
   /* Hinweis für Admins: Admin-PIN wurde bekannt -> sofort ändern oder "ist egal" */
   noticeBanner(main) {
     const me = this._me, L = (k, v) => this.t(k, v);
@@ -1779,9 +1875,6 @@ class MHPanel extends HTMLElement {
     const sec = (html, cls = "") => out.push(`<section class="sec rise ${cls}" style="animation-delay:${Math.min(i++ * 30, 180)}ms">${html}</section>`);
     // Verknüpfte Konten (nur im eigenen Profil): bestätigen, ablehnen, trennen
     if (!admin && pv.self) {
-      (p.link_pending || []).forEach((x) => sec(`<h3>🔗 ${esc(L("ln_title"))}</h3><div style="line-height:1.5">${esc(L("ln_ask", { name: x.name || x.id }))}</div>
-        <div class="row" style="margin-top:12px;justify-content:flex-end;gap:8px"><button class="ghost" data-lconf="${esc(x.id)}" data-v="0">${esc(L("ln_decline"))}</button>
-        <button class="primary" data-lconf="${esc(x.id)}" data-v="1">${esc(L("ln_accept"))}</button></div>`, "wide notice"));
       if ((p.linked_users || []).length) sec(`<h3>🔗 ${esc(L("ln_title"))}</h3><div class="hint">${esc(L("ln_own_hint"))}</div>
         ${p.linked_users.map((x) => `<div class="kv"><div>${esc(x.name || x.id)}</div><button class="ghost danger" data-lrm="${esc(x.id)}" data-name="${esc(x.name || "")}">✕</button></div>`).join("")}`);
     }
@@ -1823,7 +1916,7 @@ class MHPanel extends HTMLElement {
       <div class="scriptmap"></div>
       ${[["details", "n_details", "n_details_hint"], ["remind", "n_remind"], ["later", "n_later"], ["persist", "n_persist"], ["weekly", "n_weekly"]].map(([k, l, h]) => `<div class="kv"><div>${esc(L(l))}${h ? `<div class="why">${esc(L(h))}</div>` : ""}</div><button class="toggle ${nt[k] ? "on" : ""}" data-nt="${k}" ${dis("schedule_edit")}></button></div>`).join("")}
       <div class="grid2" style="margin-top:8px"><div><label class="lbl">${esc(L("n_importance"))}</label><select data-ns="importance" ${dis("schedule_edit")}>${["high", "default", "low"].map((v) => `<option ${nt.importance === v ? "selected" : ""}>${v}</option>`).join("")}</select></div>
-      <div><label class="lbl">${esc(L("n_ios"))}</label><select data-ns="ios_level" ${dis("schedule_edit")}>${["time-sensitive", "active", "passive", "critical"].map((v) => `<option ${nt.ios_level === v ? "selected" : ""}>${v}</option>`).join("")}</select></div></div>
+      <div><label class="lbl">${esc(L("n_ios"))}</label><select data-ns="ios_level" ${dis("schedule_edit")}>${["time-sensitive", "active", "passive"].map((v) => `<option ${nt.ios_level === v ? "selected" : ""}>${v}</option>`).join("")}</select></div></div>
       <details style="margin-top:12px"><summary class="sub" style="cursor:pointer">📱 Android · iOS</summary><p class="hint">${esc(L("n_guide_android"))}</p><p class="hint">${esc(L("n_guide_ios"))}</p><p class="hint">${esc(L("n_guide_other"))}</p></details>`, "wide");
     // Schlafquellen + Modell
     if (p.modules.sleep_tracking) {

@@ -68,7 +68,7 @@ data:
 
 There is no persistent notification on Apple platforms. Mental Health uses:
 
-- `push.interruption-level: time-sensitive` (configurable: active, passive, critical) – enable *Time Sensitive Notifications* for the Home Assistant app in the iOS settings,
+- `push.interruption-level: time-sensitive` (configurable: active, passive – deliberately no "critical": sound and vibration always follow the device's mute switch / vibrate / Do Not Disturb) – enable *Time Sensitive Notifications* for the Home Assistant app in the iOS settings,
 - the tag to replace an older notification instead of stacking,
 - reminders while the window is open,
 - `clear_notification` to remove it when done,

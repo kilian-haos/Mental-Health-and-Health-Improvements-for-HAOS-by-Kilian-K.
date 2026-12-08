@@ -282,6 +282,27 @@ const click = (page, sel, i = 0) => page.evaluate(`(() => { const l = (${deep})(
     check(`${lang} wechsel: keine JS-Fehler`, errs.length === 0, errs.join(" ; "));
     await ctx.close();
 
+    // Schneller Seitenwechsel: vorgeladen -> sofort da, auch wenn der Server langsam ist; frische Daten still nachgezogen
+    ({ page, ctx, errs } = await open(browser, `lang=${lang}&user=adult&tab=today&slow=600`, DESK));
+    await page.waitForTimeout(3500);                                   // erstes Laden + Vorladen der anderen Seiten
+    const famCalls = await page.evaluate(() => window.__calls.filter((c) => c.type === "mental_health/family").length);
+    check(`${lang} schnell: Familie vorgeladen`, famCalls >= 1, `calls=${famCalls}`);
+    await click(page, '.tab[data-tab="family"]');
+    await page.waitForTimeout(300);                                    // Server bräuchte 600 ms
+    check(`${lang} schnell: Seite sofort da`, (await count(page, ".fam-list")) === 1);
+    await page.waitForTimeout(900);
+    check(`${lang} schnell: im Hintergrund aktualisiert`, (await page.evaluate(() => window.__calls.filter((c) => c.type === "mental_health/family").length)) > famCalls);
+    // geänderte Daten -> still nachgezeichnet, ohne Einploppen
+    await page.evaluate(() => { window.__famExtra = true; });
+    await click(page, '.tab[data-tab="today"]');
+    await page.waitForTimeout(400);
+    await page.evaluate(() => { window.__delay = 300; });
+    await click(page, '.tab[data-tab="family"]');
+    await page.waitForTimeout(1500);
+    check(`${lang} schnell: Änderung nachgezeichnet`, (await text(page, ".fam-hero")).includes("9,9") || (await text(page, ".fam-hero")).includes("9.9"), await text(page, ".fam-hero .sub"));
+    check(`${lang} schnell: keine JS-Fehler`, errs.length === 0, errs.join(" ; "));
+    await ctx.close();
+
     // Vortag am Morgen nachtragen
     ({ page, ctx, errs } = await open(browser, `lang=${lang}&user=adult&tab=today&late=1`, DESK));
     check(`${lang} late: Nachtragen angeboten`, (await count(page, ".late-row button[data-day]")) === 1);
@@ -473,11 +494,25 @@ const click = (page, sel, i = 0) => page.evaluate(`(() => { const l = (${deep})(
 
     // Verknüpfung bestätigen (eigenes Profil)
     ({ page, ctx, errs } = await open(browser, `lang=${lang}&user=adult&tab=profile&lpend=1`, DESK));
-    check(`${lang} link: Bestätigung angeboten`, (await count(page, "[data-lconf]")) === 2);
-    await click(page, '[data-lconf][data-v="1"]');
-    await page.waitForTimeout(700);
+    check(`${lang} link: hervorgehobener Hinweis`, (await count(page, ".linkreq [data-lrv]")) === 2);
+    await click(page, '.tab[data-tab="family"]');
+    await page.waitForTimeout(900);
+    check(`${lang} link: Hinweis auf jeder Seite`, (await count(page, ".linkreq")) === 1);
+    await click(page, '.tab[data-tab="profile"]');
+    await page.waitForTimeout(900);
+    await click(page, '.linkreq [data-lrv="1"]');
+    await page.waitForTimeout(900);
     const lc = await page.evaluate(() => window.__calls.filter((c) => c.type === "mental_health/link_confirm").map((c) => [c.user_id, c.accept]));
-    check(`${lang} link: bestätigt`, JSON.stringify(lc) === JSON.stringify([["u7", true]]) && (await count(page, "[data-lconf]")) === 0 && (await count(page, "[data-lrm]")) === 1, JSON.stringify(lc));
+    check(`${lang} link: bestätigt`, JSON.stringify(lc) === JSON.stringify([["u7", true]]) && (await count(page, ".linkreq")) === 0 && (await count(page, "[data-lrm]")) === 1, JSON.stringify(lc));
+    await ctx.close();
+    // Direkt aus der Benachrichtigung: App öffnet gleich die Bestätigung
+    ({ page, ctx, errs } = await open(browser, `lang=${lang}&user=adult&tab=today&lpend=1&link=u7`, DESK));
+    await page.waitForTimeout(600);
+    check(`${lang} link: Bestätigung aus Benachrichtigung`, (await count(page, ".scrim .dialog")) === 1 && (await text(page, ".scrim .dialog")).includes("Kilian (Admin)"));
+    await click(page, ".scrim .yes");
+    await page.waitForTimeout(700);
+    const lc2 = await page.evaluate(() => window.__calls.filter((c) => c.type === "mental_health/link_confirm").map((c) => [c.user_id, c.accept]));
+    check(`${lang} link: per Benachrichtigung bestätigt`, JSON.stringify(lc2) === JSON.stringify([["u7", true]]), JSON.stringify(lc2));
     check(`${lang} link: keine JS-Fehler`, errs.length === 0, errs.join(" ; "));
     await ctx.close();
 

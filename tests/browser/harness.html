@@ -199,8 +199,10 @@ const lockedErr = { code: "locked", message: "Locked" };
 const haUsers = [{ id: "u1", name: "Kilian K", is_admin: true, person: "p1", primary: true, pending: null },
   { id: "u7", name: "Kilian (Admin)", is_admin: true, person: null, primary: false, pending: null },
   { id: "u2", name: "Anna K", is_admin: false, person: "p2", primary: true, pending: null }];
+window.__delay = parseInt(Q.get("slow") || "15", 10);
 const handlers = {
-  me: () => Object.assign(me, { has_pin: S.pin, areas: areas(), notices: S.notice && me.is_admin ? { pin_conflict: { ts: 1, n: 1 } } : {} }),
+  me: () => Object.assign(me, { has_pin: S.pin, areas: areas(), notices: S.notice && me.is_admin ? { pin_conflict: { ts: 1, n: 1 } } : {},
+    link_pending: me.setup ? (profile.link_pending || []).map((x) => ({ id: x.id, name: x.name })) : [] }),
   dashboard: () => { if (isLocked()) throw lockedErr; return dashboard(); },
   form: (m) => form(m.slot),
   submit: (m) => { const e = validate(m.slot, m.data); return Object.keys(e).length ? { ok: false, errors: e } : { ok: true, info: {} }; },
@@ -215,7 +217,7 @@ const handlers = {
       { key: "i_goal", params: { text: "früher ins Bett", done: 4, n: 7 }, tone: "good" }],
       topics: { good: [{ topic: "nature", effect: 1.6, days: 14 }, { topic: "friends", effect: 1.1, days: 9 }], bad: [{ topic: "stress", effect: -1.4, days: 6 }] },
       goals: [{ text: "Früher ins Bett", n: 7, done: 4, partly: 1, not: 2, rate: .64, recurring: true }] } }),
-  family: () => { if (gateLocked()) throw lockedErr; return handlers._family0(); },
+  family: () => { if (gateLocked()) throw lockedErr; const f = handlers._family0(); if (window.__famExtra) f.mood = 9.9; return f; },
   _family0: () => ({ k: 3, enough: true, weather: "mostly_sunny", mood: 7.2, health: 76, history: days.slice(-30).map((d) => ({ day: d.day, mood: Math.min(10, d.mood * .9 + 1), n: 3 })), participation: 67,
     birthdays: [{ name: "Anna", days: 0, turning: 41 }, { name: "Lena", days: 9, turning: 11 }], members: 3,
     mood_day: iso(+today - DAY), mood_today: false, today_n: 2, today: iso(+today), yesterday: iso(+today - DAY),
@@ -266,7 +268,7 @@ window.hass = {
     const msg = Object.assign({}, msg0, { id: ++window.__msgid });
     const type = msg.type.replace("mental_health/", "");
     window.__calls.push(msg);
-    await new Promise((r) => setTimeout(r, 15));
+    await new Promise((r) => setTimeout(r, window.__delay || 15));      // ?slow=… simuliert ein langsames Netz
     if (!handlers[type]) throw { code: "unknown_command", message: type };
     return JSON.parse(JSON.stringify(handlers[type](msg)));
   },
