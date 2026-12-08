@@ -272,9 +272,13 @@ const click = (page, sel, i = 0) => page.evaluate(`(() => { const l = (${deep})(
     const delays = withRoyal.map((x) => parseInt((x.a.match(/(\d+)ms/) || [0, 0])[1], 10));
     const firstTopLeft = withRoyal.length && withRoyal.reduce((a, b) => (b.top + 0.6 * b.left < a.top + 0.6 * a.left ? b : a));
     check(`${lang} wechsel: Karten ploppen nacheinander ein`, withRoyal.length >= 3 && new Set(delays).size >= 3, JSON.stringify(royal.slice(0, 4)));
+    check(`${lang} wechsel: alte Einblendung entfernt`, (await page.evaluate(`[...(${deep})(".main")[0].children].filter((c) => c.classList.contains("rise")).length`)) === 0);
     check(`${lang} wechsel: oben links zuerst`, firstTopLeft && parseInt((firstTopLeft.a.match(/(\d+)ms/) || [0, 0])[1], 10) === 0);
     await page.waitForTimeout(1600);
     check(`${lang} wechsel: danach ruhig`, (await page.evaluate(`[...(${deep})(".main")[0].children].filter((c) => c.style.animation).length`)) === 0);
+    // nach dem Einploppen läuft nichts mehr nach (früher: kurzes "Durchrattern" der alten Einblende-Animation)
+    const after = await page.evaluate(`[...(${deep})(".main")[0].children].reduce((n, c) => n + c.getAnimations().filter((a) => a.playState === "running" && a.effect.getComputedTiming().iterations !== Infinity).length, 0)`);
+    check(`${lang} wechsel: kein Nachrattern`, after === 0, `laufend=${after}`);
     check(`${lang} wechsel: keine JS-Fehler`, errs.length === 0, errs.join(" ; "));
     await ctx.close();
 

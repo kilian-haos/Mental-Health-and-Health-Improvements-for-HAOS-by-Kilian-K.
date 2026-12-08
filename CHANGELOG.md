@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.2 – 2026-12-08
+
+- **Fixed: cards briefly flashed once more from top to bottom after a page change.** After the new pop-in animation, the old, simpler fade-in of the cards ran again. It is now removed completely before the new animation starts; the data is loaded before anything animates.
+
 ## 1.4.1 – 2026-12-08
 
 - **Intentions and to-dos belong together**:

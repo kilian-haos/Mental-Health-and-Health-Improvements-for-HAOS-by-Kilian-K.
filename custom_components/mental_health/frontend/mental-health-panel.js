@@ -958,6 +958,9 @@ class MHPanel extends HTMLElement {
       .sort((a, b) => a.k - b.k);
     order.forEach(({ el }, i) => {
       const d = Math.min(i * 75, 600);
+      // die einfache Einblende-Animation (.rise) ganz entfernen – sonst liefe sie nach dem Einploppen noch einmal durch
+      el.classList.remove("rise");
+      el.style.animationDelay = "";
       el.style.animation = `mh-royal .68s cubic-bezier(.22,1.12,.36,1) ${d}ms both`;
       setTimeout(() => { if (el.isConnected) el.style.animation = ""; }, d + 760);   // auch ohne animationend (unsichtbare Elemente)
     });
