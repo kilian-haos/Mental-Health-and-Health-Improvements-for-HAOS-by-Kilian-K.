@@ -129,6 +129,27 @@ class StateRemindSearch(unittest.TestCase):
         old = B.normalize([{"id": "x", "text": "alt", "done": False}])          # Daten aus 1.1/1.2
         self.assertEqual((old[0]["state"], old[0]["later_until"], old[0]["remind_at"]), ("open", None, None))
 
+    def test_called_off(self):
+        items, a, b, a1, a2, a3 = tree()
+        B.set_done(items, a1["id"], True, NOW)                      # schon erledigt
+        B.set_remind(items, a["id"], "2026-11-14T09:00")
+        B.set_cancelled(items, a["id"], True, NOW)
+        self.assertTrue(a["done"] and a["cancelled"])
+        self.assertTrue(a2["cancelled"] and a3["children"][0]["cancelled"])   # offene Unterpunkte mit
+        self.assertFalse(a1["cancelled"])                                       # erledigte bleiben erledigt
+        self.assertEqual(B.reminders(items), {})
+        pv = B.preview(items)
+        self.assertEqual((pv["open"], pv["done"], pv["cancelled"]), (1, 1, 4))
+        self.assertEqual(B.normalize(items)[0]["cancelled"], True)
+        B.set_cancelled(items, a["id"], False, NOW)                 # wieder öffnen
+        self.assertFalse(a["done"] or a2["done"])
+        self.assertTrue(a1["done"])
+        # normales Abhaken nimmt "abgeblasen" weg
+        B.set_cancelled(items, b["id"], True, NOW)
+        B.set_done(items, b["id"], False, NOW)
+        self.assertFalse(b["cancelled"] or b["done"])
+        self.assertFalse(B.normalize([{"id": "x", "text": "t", "done": False, "cancelled": True}])[0]["cancelled"])
+
     def test_search(self):
         items, a, b, a1, a2, a3 = tree()
         B.add(items, ["Ärztin anrufen"], NOW)

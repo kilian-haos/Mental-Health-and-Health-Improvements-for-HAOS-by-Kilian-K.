@@ -708,7 +708,7 @@ class Person:
         if not links or not self.mod("brain_dump"):
             return {}
         try:
-            done = {x["id"] for x, _, _, _ in BD.walk(self.vault.get_dump()) if x["done"]}
+            done = {x["id"] for x, _, _, _ in BD.walk(self.vault.get_dump()) if x["done"] and not x.get("cancelled")}
         except Locked:
             return {}
         return {gid: "done" for gid, iid in links.items() if iid in done}

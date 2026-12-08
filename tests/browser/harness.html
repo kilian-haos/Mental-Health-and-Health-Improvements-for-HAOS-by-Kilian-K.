@@ -80,11 +80,11 @@ const deferredX = (x) => !x.done && x.state === "later" && (!x.later_until || x.
 function dumpPreview() {
   const open = dumpItems.filter((x) => !x.done && !deferredX(x)).sort((a, b) => a.created.localeCompare(b.created));
   const brief = (x) => { const all = []; dwalk(x.children, (y) => all.push(y)); return { id: x.id, text: x.text, created: x.created, sub: all.length, sub_done: all.filter((y) => y.done).length }; };
-  let total = 0, done = 0; dwalk(dumpItems, (x) => { total++; if (x.done) done++; });
+  let total = 0, done = 0, cancelled = 0; dwalk(dumpItems, (x) => { total++; if (x.done && !x.cancelled) done++; if (x.cancelled) cancelled++; });
   const oldest = open.slice(0, 2), newest = open.slice(2).reverse().slice(0, 2);
   const doing = []; dwalk(dumpItems, (x) => { if (x.state === "doing" && !x.done) doing.push(x); });
   return { oldest: oldest.filter((x) => x.state !== "doing").map(brief), newest: newest.filter((x) => x.state !== "doing").map(brief),
-    doing: doing.slice(0, 3).map(brief), doing_n: doing.length, later: dumpItems.filter(deferredX).length, open: open.length, total, done };
+    doing: doing.slice(0, 3).map(brief), doing_n: doing.length, later: dumpItems.filter(deferredX).length, open: open.length, total, done, cancelled };
 }
 let dseq = 0;
 const pad2 = (n) => String(n).padStart(2, "0");
@@ -93,10 +93,11 @@ const dumpResult = () => { const n = new Date(); return { items: dumpItems, prev
 function dumpOp(m) {
   const now = new Date().toISOString();
   if (m.op === "add") { const target = m.parent_id ? dfind(m.parent_id).x.children : dumpItems; (m.texts || []).forEach((t) => target.push({ id: "n" + (++dseq), text: t, done: false, created: now, done_at: null, children: [] })); }
-  if (m.op === "toggle") { const f = dfind(m.item_id); const set = (x) => { x.done = m.done; x.children.forEach(set); }; set(f.x); }
+  if (m.op === "toggle") { const f = dfind(m.item_id); const set = (x) => { x.done = m.done; x.cancelled = false; x.children.forEach(set); }; set(f.x); }
   if (m.op === "edit") dfind(m.item_id).x.text = m.text;
   if (m.op === "state") { const x = dfind(m.item_id).x; x.state = m.state; x.later_until = m.state === "later" ? (m.until || null) : null; }
   if (m.op === "remind") dfind(m.item_id).x.remind_at = m.at || null;
+  if (m.op === "cancel") { const f = dfind(m.item_id); const set = (x, top) => { if (m.done) { if (top || !x.done) { x.done = true; x.cancelled = true; } } else if (x.cancelled) { x.done = false; x.cancelled = false; } x.children.forEach((c) => set(c, false)); }; set(f.x, true); }
   if (m.op === "delete") { const f = dfind(m.item_id); f.xs.splice(f.xs.indexOf(f.x), 1); }
   if (m.op === "step") { const f = dfind(m.item_id); const i = f.xs.indexOf(f.x);
     if (m.direction === "up" && i > 0) [f.xs[i - 1], f.xs[i]] = [f.xs[i], f.xs[i - 1]];

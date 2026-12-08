@@ -232,6 +232,20 @@ const click = (page, sel, i = 0) => page.evaluate(`(() => { const l = (${deep})(
     await page.waitForTimeout(400);
     op = await lastOp();
     check(`${lang} dump: eigene Erinnerungszeit`, op.op === "remind" && op.at === "2030-01-01T08:15", JSON.stringify(op));
+    // Abgeblasen: nur über ⋯, roter Haken, Antippen öffnet wieder
+    check(`${lang} dump: kein Abblasen ohne Menü`, (await count(page, '.dacts:not(.open) [data-pop="cancel"]')) >= 1 && (await count(page, ".chk.cancel")) === 0);
+    await click(page, '[data-pmenu="c"]');
+    await page.waitForTimeout(250);
+    await click(page, '[data-pop="cancel"][data-id="c"]');
+    await page.waitForTimeout(450);
+    op = await lastOp();
+    check(`${lang} dump: abgeblasen`, op.op === "cancel" && op.done === true && op.item_id === "c", JSON.stringify(op));
+    check(`${lang} dump: roter Haken`, (await count(page, '.chk.on.cancel[data-pchk="c"]')) === 1 && (await page.evaluate(`getComputedStyle((${deep})('.chk.cancel')[0]).backgroundColor`)) !== (await page.evaluate(`getComputedStyle((${deep})('.chk.on:not(.cancel)')[0]).backgroundColor`)));
+    check(`${lang} dump: Zähler abgeblasen`, (await text(page, ".dumppage .chip.bad")).includes("1"));
+    await click(page, '[data-pchk="c"]');
+    await page.waitForTimeout(450);
+    op = await lastOp();
+    check(`${lang} dump: roter Haken öffnet wieder`, op.op === "toggle" && op.done === false && (await count(page, ".chk.cancel")) === 0, JSON.stringify(op));
     // Suche (Groß/klein und Umlaute egal, findet auch Verschobenes)
     await page.evaluate(`(() => { const i = (${deep})(".dsq")[0]; i.focus(); })()`);
     await page.keyboard.type(T("arztin", "DOCTOR"));

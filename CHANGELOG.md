@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.4.4 – 2026-12-08
+
+- **Brain dump to-do: "Called off"**: close an item without doing it, only via ⋯ (like "I'm on it").
+  - The item gets a **red tick** and is struck through. Its still open sub-items are called off with it; sub-items already done stay done. A reminder is dropped.
+  - Tapping the red tick (or "Open again" in ⋯) re-opens it.
+  - Its own counter "n called off" next to "done". A called-off to-do of an intention does not pre-select "done" in the evening review.
+
 ## 1.4.3 – 2026-12-08
 
 - **Account link with a prominent notification**:

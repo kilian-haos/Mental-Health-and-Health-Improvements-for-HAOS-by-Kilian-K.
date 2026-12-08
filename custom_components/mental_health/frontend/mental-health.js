@@ -6,7 +6,7 @@
 const SELF_URL = import.meta.url;
 (() => {
 if (window.__MH) return;
-const VERSION = "1.4.3";
+const VERSION = "1.4.4";
 const DOMAIN = "mental_health";
 const PANEL = "/mental-health";
 
@@ -378,6 +378,9 @@ label.lbl{ font-size:13px; color:var(--c-muted); display:block; margin:0 0 6px 2
 .chk::after{ content:""; width:10px; height:6px; border-left:2.5px solid var(--c-ink); border-bottom:2.5px solid var(--c-ink); transform:rotate(-45deg) scale(0); margin-top:-3px; transition:transform .22s var(--spring); }
 .chk.on{ background:var(--c-teal); border-color:var(--c-teal); }
 .chk.on::after{ transform:rotate(-45deg) scale(1); }
+.chk.on.cancel{ background:var(--c-red); border-color:var(--c-red); }
+.chk.on.cancel::after{ border-color:#fff; }
+.drow.cancelled .dtext{ text-decoration-color:color-mix(in srgb, var(--c-red) 70%, transparent); }
 .chk.part{ border-color:var(--c-teal); }
 .chk.part::after{ border:0; width:10px; height:2.5px; background:var(--c-teal); transform:none; margin:0; }
 .drow{ display:flex; align-items:center; gap:10px; padding:7px 4px; border-radius:12px; min-height:40px; }

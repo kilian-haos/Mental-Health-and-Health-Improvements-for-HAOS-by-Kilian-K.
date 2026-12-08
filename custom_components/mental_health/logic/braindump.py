@@ -3,6 +3,7 @@
 Item: {"id", "text", "done", "created", "done_at", "state", "later_until", "remind_at", "children": [...]}
   state: "open" | "doing" ("I'm on it") | "later" (put off – until `later_until`, or open-ended)
   remind_at: local ISO date-time of a one-off reminder (the server keeps a copy for sending)
+  cancelled: closed without doing it ("called off") – done=True, shown with a red tick
 Rules:
 * at most 3 levels (item -> sub-item -> sub-sub-item),
 * ticking or unticking an item applies the same state to all of its sub-items,
@@ -44,7 +45,7 @@ def new_item(text: str, now: str, done: bool = False) -> dict:
     if not t:
         raise DumpError("empty")
     return {"id": _id(), "text": t, "done": bool(done), "created": now, "done_at": now if done else None,
-            "state": "open", "later_until": None, "remind_at": None, "children": []}
+            "state": "open", "later_until": None, "remind_at": None, "cancelled": False, "children": []}
 
 
 def normalize(items: Any, depth: int = 1, seen: set[str] | None = None) -> list[dict]:
@@ -66,7 +67,7 @@ def normalize(items: Any, depth: int = 1, seen: set[str] | None = None) -> list[
         remind = it.get("remind_at") if isinstance(it.get("remind_at"), str) and _DT_RE.match(it["remind_at"]) else None
         node = {"id": iid, "text": text, "done": bool(it.get("done")), "created": it.get("created"),
                 "done_at": it.get("done_at"), "state": state, "later_until": until if state == "later" else None,
-                "remind_at": remind, "children": []}
+                "remind_at": remind, "cancelled": bool(it.get("cancelled")) and bool(it.get("done")), "children": []}
         if depth < MAX_DEPTH:
             node["children"] = normalize(it.get("children"), depth + 1, seen)
         out.append(node)
@@ -123,9 +124,24 @@ def set_done(items: list[dict], iid: str, done: bool, now: str) -> dict:
     for n, _, _, _ in walk([node]):
         n["done"] = bool(done)
         n["done_at"] = now if done else None
+        n["cancelled"] = False
         if done:
             n["remind_at"] = None
             n["state"], n["later_until"] = "open", None
+    return node
+
+
+def set_cancelled(items: list[dict], iid: str, cancel: bool, now: str) -> dict:
+    """Call an item off: closed with a red tick, like done – together with its still open sub-items
+    (sub-items already done stay done). Undo re-opens everything that was called off."""
+    node, _, _, _ = find(items, iid)
+    for n, _, _, _ in walk([node]):
+        if cancel:
+            if n is node or not n["done"]:
+                n["done"], n["cancelled"], n["done_at"] = True, True, now
+                n["remind_at"], n["state"], n["later_until"] = None, "open", None
+        elif n.get("cancelled"):
+            n["done"], n["cancelled"], n["done_at"] = False, False, None
     return node
 
 
@@ -251,10 +267,11 @@ def preview(items: list[dict], today: date | None = None) -> dict:
         return {"id": it["id"], "text": it["text"], "created": it.get("created"),
                 "sub": len(sub), "sub_done": sum(1 for n in sub if n["done"])}
     total = count(items)
-    done = sum(1 for n, _, _, _ in walk(items) if n["done"])
+    done = sum(1 for n, _, _, _ in walk(items) if n["done"] and not n.get("cancelled"))
+    cancelled = sum(1 for n, _, _, _ in walk(items) if n.get("cancelled"))
     doing = [n for n, _, _, _ in walk(items) if n.get("state") == "doing" and not n["done"]]
     return {"oldest": [brief(i) for i in oldest if i.get("state") != "doing"],
             "newest": [brief(i) for i in newest if i.get("state") != "doing"],
             "doing": [brief(i) for i in doing[:3]], "doing_n": len(doing),
             "later": sum(1 for it in items if deferred(it, today)),
-            "open": len(open_), "total": total, "done": done}
+            "open": len(open_), "total": total, "done": done, "cancelled": cancelled}

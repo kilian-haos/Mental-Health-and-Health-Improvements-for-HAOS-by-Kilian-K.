@@ -668,7 +668,7 @@ def ws_dump(hass: HomeAssistant, connection: Any, msg: dict) -> None:
 
 
 @_cmd({vol.Required("type"): f"{DOMAIN}/dump_op",
-       vol.Required("op"): vol.In(["add", "toggle", "edit", "delete", "move", "step", "state", "remind"]),
+       vol.Required("op"): vol.In(["add", "toggle", "edit", "delete", "move", "step", "state", "remind", "cancel"]),
        vol.Optional("state"): vol.In(["open", "doing", "later"]), vol.Optional("until"): vol.Any(str, None),
        vol.Optional("at"): vol.Any(str, None),
        vol.Optional("item_id"): str, vol.Optional("parent_id"): vol.Any(str, None), vol.Optional("texts"): [str],
@@ -702,6 +702,8 @@ def ws_dump_op(hass: HomeAssistant, connection: Any, msg: dict) -> None:
             BD.set_state(items, msg["item_id"], msg.get("state") or "open", msg.get("until"))
         elif op == "remind":
             BD.set_remind(items, msg["item_id"], msg.get("at"))
+        elif op == "cancel":
+            BD.set_cancelled(items, msg["item_id"], bool(msg.get("done", True)), now)
         p.vault.set_dump(items)
     except Locked:
         connection.send_error(msg["id"], ERR_LOCKED, "Locked")

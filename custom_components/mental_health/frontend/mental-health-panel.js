@@ -16,7 +16,8 @@ Object.assign(M.I18N.en, {
   admin_in: "Signed in as admin for this session", admin_in_short: "Admin", admin_in_hint: "Admin rights via the admin PIN – only for this session.",
   admin_end: "End admin", enter_code: "Enter code", lock_now: "Lock now", locked_now: "Locked",
   s_pick_entity: "Choose an entity above – the last 48 h appear here with the model's detection.",
-  dump_open_n: "{n} open", dump_done_n: "{n} done", dump_oldest: "Oldest", dump_newest: "Newest", dump_all: "Show all",
+  dump_open_n: "{n} open", dump_done_n: "{n} done", dump_cancel: "Called off", dump_cancelled_n: "{n} called off",
+  dump_cancel_title: "Called off – tap to open it again", dump_oldest: "Oldest", dump_newest: "Newest", dump_all: "Show all",
   dump_empty: "Still empty – add something in the check-in or here.", dump_page_hint: "Tap ⋯ for sub-items, editing, sorting and deleting. Ticking an item ticks all of its sub-items.",
   dump_actions: "Actions", dump_subitem: "Sub-item", dump_up: "Up", dump_down: "Down", dump_indent: "Indent (under the item above)",
   dump_outdent: "Outdent", dump_show_done: "Show done", dump_hide_done: "Hide done", dump_too_deep: "At most three levels.",
@@ -164,7 +165,8 @@ Object.assign(M.I18N.de, {
   admin_in: "Für diese Sitzung als Admin angemeldet", admin_in_short: "Als Admin drin", admin_in_hint: "Admin-Rechte über die Admin-PIN – nur für diese Sitzung.",
   admin_end: "Admin beenden", enter_code: "Code eingeben", lock_now: "Jetzt sperren", locked_now: "Gesperrt",
   s_pick_entity: "Wähle oben eine Entität – hier erscheinen dann die letzten 48 h mit der Erkennung des Modells.",
-  dump_open_n: "{n} offen", dump_done_n: "{n} erledigt", dump_oldest: "Älteste", dump_newest: "Neueste", dump_all: "Alle anzeigen",
+  dump_open_n: "{n} offen", dump_done_n: "{n} erledigt", dump_cancel: "Abgeblasen", dump_cancelled_n: "{n} abgeblasen",
+  dump_cancel_title: "Abgeblasen – antippen öffnet wieder", dump_oldest: "Älteste", dump_newest: "Neueste", dump_all: "Alle anzeigen",
   dump_empty: "Noch leer – füge im Check-in oder hier etwas hinzu.", dump_page_hint: "Tippe auf ⋯ für Unterpunkte, Bearbeiten, Sortieren und Löschen. Ein Haken gilt für alle Unterpunkte.",
   dump_actions: "Aktionen", dump_subitem: "Unterpunkt", dump_up: "Nach oben", dump_down: "Nach unten", dump_indent: "Einrücken (unter den Punkt darüber)",
   dump_outdent: "Ausrücken", dump_show_done: "Erledigte zeigen", dump_hide_done: "Erledigte ausblenden", dump_too_deep: "Höchstens drei Ebenen.",
@@ -1294,7 +1296,7 @@ class MHPanel extends HTMLElement {
     const L = (k, v) => this.t(k, v);
     const dd = this._dumpData, pv = dd.preview;
     return `<div class="row" style="flex-wrap:wrap;gap:10px"><button class="ghost dback">‹ ${esc(L("tab_today"))}</button><h3 style="margin:0">🧠 ${esc(L("dump"))}</h3>
-        <span class="spacer"></span><span class="chip small teal">${esc(L("dump_open_n", { n: pv.open }))}</span><span class="chip small">${esc(L("dump_done_n", { n: pv.done }))}</span>
+        <span class="spacer"></span><span class="chip small teal">${esc(L("dump_open_n", { n: pv.open }))}</span><span class="chip small">${esc(L("dump_done_n", { n: pv.done }))}</span>${pv.cancelled ? `<span class="chip small bad">${esc(L("dump_cancelled_n", { n: pv.cancelled }))}</span>` : ""}
         <button class="ghost dshowdone ${this._dumpShowDone ? "on" : ""}">${esc(L(this._dumpShowDone ? "dump_hide_done" : "dump_show_done"))}</button></div>
       <div class="dadd" style="margin-top:14px"><input class="pdin" data-keep="pdin" placeholder="${esc(L("dump_ph"))}" maxlength="300" enterkeyhint="done"><button class="primary pdplus" aria-label="${esc(L("add"))}">＋</button></div>
       <div class="dsearch"><span class="ic">⌕</span><input type="search" class="dsq" data-keep="dsq" placeholder="${esc(L("dump_search"))}" value="${esc(this._dumpQ || "")}" autocomplete="off" enterkeyhint="search"><span class="cnt"></span></div>
@@ -1352,9 +1354,9 @@ class MHPanel extends HTMLElement {
       const badges = `${it.state === "doing" && !it.done ? `<span class="dbadge doing"><i></i>${esc(L("dump_doing"))}</span>` : ""}
         ${deferred(it) ? `<span class="dbadge later">⏳ ${esc(it.later_until ? L("dump_later_until", { d: fmtDate(it.later_until, lang, { weekday: "short", day: "numeric", month: "numeric" }) }) : L("dump_later"))}</span>` : ""}
         ${rem ? `<span class="dbadge rem" title="${esc(L("dump_remind_set", { t: remTxt(it.remind_at) }))}">🔔 ${esc(remTxt(it.remind_at))}</span>` : ""}`;
-      return `<div class="dnode ${sel ? "sel" : ""}" data-node="${esc(it.id)}"><div class="drow ${it.done ? "done" : ""}">
+      return `<div class="dnode ${sel ? "sel" : ""}" data-node="${esc(it.id)}"><div class="drow ${it.done ? "done" : ""} ${it.cancelled ? "cancelled" : ""}">
           <button class="dchev ${kids.length ? "" : "none"} ${open ? "open" : ""}" data-pexp="${esc(it.id)}" aria-label="${open ? "−" : "+"}"><svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M4.5 2.5 8 6l-3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-          <button class="chk ${it.done ? "on" : nd ? "part" : ""}" data-pchk="${esc(it.id)}" role="checkbox" aria-checked="${!!it.done}" aria-label="${esc(it.text)}"></button>
+          <button class="chk ${it.done ? (it.cancelled ? "on cancel" : "on") : nd ? "part" : ""}" data-pchk="${esc(it.id)}" role="checkbox" aria-checked="${!!it.done}" aria-label="${esc(it.text)}"${it.cancelled ? ` title="${esc(L("dump_cancel_title"))}"` : ""}></button>
           ${editing ? `<input class="dedit" data-pedit="${esc(it.id)}" value="${esc(it.text)}" maxlength="300">` : `<span class="dtext">${searching ? mark(it.text) : esc(it.text)}</span>`}
           ${badges}
           ${all.length ? `<span class="dsub">${esc(L("dump_sub", { d: nd, n: all.length }))}</span>` : ""}
@@ -1362,7 +1364,9 @@ class MHPanel extends HTMLElement {
         <div class="dacts ${sel ? "open" : ""}"><div><div class="bar">
           ${!it.done ? `<button data-pop="${it.state === "doing" ? "undoing" : "doing"}" data-id="${esc(it.id)}">${it.state === "doing" ? "■ " + esc(L("dump_doing_off")) : "▶ " + esc(L("dump_doing_on"))}</button>
           <button data-pop="later" data-id="${esc(it.id)}">⏳ ${esc(L("dump_later"))}</button>
-          <button data-pop="remind" data-id="${esc(it.id)}">🔔 ${esc(L("dump_remind"))}</button>` : ""}
+          <button data-pop="remind" data-id="${esc(it.id)}">🔔 ${esc(L("dump_remind"))}</button>
+          <button class="danger" data-pop="cancel" data-id="${esc(it.id)}">⊘ ${esc(L("dump_cancel"))}</button>` : ""}
+          ${it.cancelled ? `<button data-pop="uncancel" data-id="${esc(it.id)}">↺ ${esc(L("dump_reopen"))}</button>` : ""}
           ${depth < 3 ? `<button data-pop="addsub" data-id="${esc(it.id)}">＋ ${esc(L("dump_subitem"))}</button>` : ""}
           <button data-pop="edit" data-id="${esc(it.id)}">✎ ${esc(L("edit"))}</button></div>
           <div class="bar main2">
@@ -1482,6 +1486,7 @@ class MHPanel extends HTMLElement {
       if (op === "addsub") { this._dumpAddTo = id; this._dumpOpen.add(id); lsSet("mh_dump_open", [...this._dumpOpen]); this.redrawDump(".psubin"); return; }
       if (op === "edit") { this._dumpEdit = id; this.redrawDump(".dedit"); return; }
       if (op === "doing" || op === "undoing") { this._dumpMenu = null; return this.dumpOp("state", { item_id: id, state: op === "doing" ? "doing" : "open" }); }
+      if (op === "cancel" || op === "uncancel") { this._dumpMenu = null; return this.dumpOp("cancel", { item_id: id, done: op === "cancel" }); }
       if (op === "later" || op === "remind") {
         this._dumpPick = this._dumpPick && this._dumpPick.id === id && this._dumpPick.kind === op ? null : { id, kind: op };
         this.redrawDump();
