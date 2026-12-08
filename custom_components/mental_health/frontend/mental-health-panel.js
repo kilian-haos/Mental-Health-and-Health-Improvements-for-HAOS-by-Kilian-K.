@@ -8,7 +8,7 @@ if (!window.__MH) await import(_core.href);
 const M = window.__MH;
 const { esc, clamp, reduced, fmtNum, fmtTime, fmtDate, fmtDur, sign, moodEmoji, moodColor, ring, lineChart, smooth, attachTips,
   countUp, confetti, toast, shake, pinDialog, weightTile, protectHtml, nightRow, previewHtml, bindPreview, lsGet, lsSet, Api, CSS,
-  whenIdle, keepInputs } = M;
+  whenIdle, keepInputs, settle } = M;
 
 /* ============================================================ Texte (Panel) */
 Object.assign(M.I18N.en, {
@@ -21,13 +21,13 @@ Object.assign(M.I18N.en, {
   dump_actions: "Actions", dump_subitem: "Sub-item", dump_up: "Up", dump_down: "Down", dump_indent: "Indent (under the item above)",
   dump_outdent: "Outdent", dump_show_done: "Show done", dump_hide_done: "Hide done", dump_too_deep: "At most three levels.",
   dump_delete_confirm: "Delete this item including all of its sub-items?",
-  dump_search: "Search the brain dump …", dump_hits: "{n} found", dump_no_hits: "Nothing found.",
+  dump_search: "Search the brain dump to-do …", dump_hits: "{n} found", dump_no_hits: "Nothing found.",
   dump_doing: "On it", dump_doing_on: "I'm on it", dump_doing_off: "Not on it any more", dump_later: "Later", dump_later_until: "until {d}",
   dump_later_n: "{n} put off", dump_later_sec: "Put off", dump_reopen: "Open again", dump_tomorrow: "Tomorrow", dump_next_week: "Next week",
   dump_no_date: "No date", dump_pick_date: "Date …", dump_remind: "Remind me", dump_remind_1h: "In 1 hour", dump_remind_eve: "Today 18:00",
   dump_remind_morning: "Tomorrow 09:00", dump_remind_pick: "Date & time …", dump_remind_off: "Remove reminder", dump_remind_set: "Reminder {t}",
   dump_ok: "Set", dump_past: "Please choose a time in the future.", late_title: "Still missing from yesterday", late_btn_evening: "Yesterday evening",
-  late_btn_morning: "Yesterday morning", late_hint: "You can fill in yesterday until {t}.", late_next_morning: "until the next morning", m_brain_dump: "Brain dump",
+  late_btn_morning: "Yesterday morning", late_hint: "You can fill in yesterday until {t}.", late_next_morning: "until the next morning", m_brain_dump: "Brain dump to-do",
   tab_today: "Today", tab_insights: "Insights", tab_history: "History", tab_family: "Family", tab_profile: "Profile", tab_admin: "Admin",
   guide: "Guide", guide_title: "How it works",
   g_1: "<b>Check-in</b>: morning and evening, under a minute. Mandatory fields are marked with a dot.",
@@ -128,6 +128,11 @@ Object.assign(M.I18N.en, {
   // Admin
   a_persons: "Persons", a_add: "Add person", a_requests: "Setup requests", a_settings: "Settings", a_notify: "Admin notifications",
   a_pin: "Admin PIN", a_pin_hint: "Optional, 4 digits, completely separate from personal PINs.", a_llm: "LLM (beta)", a_backup: "Backup & restore",
+  ln_title: "Linked accounts", ln_hint: "Other Home Assistant accounts of the same person – each of them shows the same data. Linking another person's account needs their confirmation first.",
+  ln_primary: "main account", ln_linked: "linked", ln_pending: "waiting for confirmation", ln_add: "Link an account …", ln_btn: "Link",
+  ln_done: "Linked ✓", ln_sent: "Sent – {name} confirms it in their profile.", ln_ask: "The account “{name}” is to be linked with you – you then see your own data there too.",
+  ln_accept: "Confirm", ln_decline: "Decline", ln_remove_confirm: "Unlink the account “{name}”? It then no longer sees this data.", ln_none: "No other accounts available.",
+  ln_own_hint: "With each of these accounts you see your own data.", ln_err_has_person: "This account already belongs to another person.",
   a_status: "Status", a_choose_person: "Choose a person (only persons with a linked user)", a_no_user: "no user", a_taken: "set up",
   a_child: "Child mode", a_child_hint: "Guide value: up to about 12 years. Simpler language, emoji scale, no weight rating.",
   a_child_suggest: "Age {n} – child mode suggested.", a_can_edit: "May edit own data", a_create: "Create", a_created: "{name} is set up ✓",
@@ -162,13 +167,13 @@ Object.assign(M.I18N.de, {
   dump_actions: "Aktionen", dump_subitem: "Unterpunkt", dump_up: "Nach oben", dump_down: "Nach unten", dump_indent: "Einrücken (unter den Punkt darüber)",
   dump_outdent: "Ausrücken", dump_show_done: "Erledigte zeigen", dump_hide_done: "Erledigte ausblenden", dump_too_deep: "Höchstens drei Ebenen.",
   dump_delete_confirm: "Diesen Punkt samt allen Unterpunkten löschen?",
-  dump_search: "Im Brain Dump suchen …", dump_hits: "{n} gefunden", dump_no_hits: "Nichts gefunden.",
+  dump_search: "Im Brain Dump ToDo suchen …", dump_hits: "{n} gefunden", dump_no_hits: "Nichts gefunden.",
   dump_doing: "Bin dran", dump_doing_on: "Bin dran", dump_doing_off: "Nicht mehr dran", dump_later: "Später", dump_later_until: "bis {d}",
   dump_later_n: "{n} verschoben", dump_later_sec: "Auf später verschoben", dump_reopen: "Wieder offen", dump_tomorrow: "Morgen", dump_next_week: "Nächste Woche",
   dump_no_date: "Ohne Datum", dump_pick_date: "Datum …", dump_remind: "Erinnern", dump_remind_1h: "In 1 Stunde", dump_remind_eve: "Heute 18:00",
   dump_remind_morning: "Morgen 09:00", dump_remind_pick: "Datum & Uhrzeit …", dump_remind_off: "Erinnerung entfernen", dump_remind_set: "Erinnerung {t}",
   dump_ok: "Setzen", dump_past: "Bitte eine Zeit in der Zukunft wählen.", late_title: "Von gestern fehlt noch", late_btn_evening: "Gestern Abend",
-  late_btn_morning: "Gestern Morgen", late_hint: "Gestern kannst du bis {t} nachtragen.", late_next_morning: "bis zum nächsten Morgen", m_brain_dump: "Brain Dump",
+  late_btn_morning: "Gestern Morgen", late_hint: "Gestern kannst du bis {t} nachtragen.", late_next_morning: "bis zum nächsten Morgen", m_brain_dump: "Brain Dump ToDo",
   tab_today: "Heute", tab_insights: "Insights", tab_history: "Verlauf", tab_family: "Familie", tab_profile: "Profil", tab_admin: "Admin",
   guide: "Anleitung", guide_title: "So funktioniert's",
   g_1: "<b>Check-in</b>: morgens und abends, unter einer Minute. Pflichtfelder haben einen Punkt.",
@@ -267,6 +272,11 @@ Object.assign(M.I18N.de, {
   why_live_weight: "Nur für die Person sichtbar", why_child: "Wird von einem Admin verwaltet",
   a_persons: "Personen", a_add: "Person anlegen", a_requests: "Einrichtungs-Anfragen", a_settings: "Einstellungen", a_notify: "Admin-Benachrichtigungen",
   a_pin: "Admin-PIN", a_pin_hint: "Optional, 4-stellig, völlig getrennt von den Personen-PINs.", a_llm: "LLM (Beta)", a_backup: "Backup & Wiederherstellen",
+  ln_title: "Verknüpfte Konten", ln_hint: "Weitere Home-Assistant-Konten derselben Person – mit jedem davon sieht sie dieselben Daten. Verknüpfst du ein Konto mit einer anderen Person, muss sie es erst bestätigen.",
+  ln_primary: "Hauptkonto", ln_linked: "verknüpft", ln_pending: "wartet auf Bestätigung", ln_add: "Konto verknüpfen …", ln_btn: "Verknüpfen",
+  ln_done: "Verknüpft ✓", ln_sent: "Gesendet – {name} bestätigt es im eigenen Profil.", ln_ask: "Das Konto „{name}“ soll mit dir verknüpft werden – dort siehst du dann auch deine Daten.",
+  ln_accept: "Bestätigen", ln_decline: "Ablehnen", ln_remove_confirm: "Konto „{name}“ trennen? Es sieht diese Daten dann nicht mehr.", ln_none: "Keine weiteren Konten verfügbar.",
+  ln_own_hint: "Mit jedem dieser Konten siehst du deine eigenen Daten.", ln_err_has_person: "Dieses Konto gehört schon zu einer anderen Person.",
   a_status: "Status", a_choose_person: "Person wählen (nur Personen mit verknüpftem Benutzer)", a_no_user: "kein Benutzer", a_taken: "eingerichtet",
   a_child: "Kindermodus", a_child_hint: "Richtwert: bis ca. 12 Jahre. Einfachere Sprache, Emoji-Skala, keine Gewichtswertung.",
   a_child_suggest: "Alter {n} – Kindermodus empfohlen.", a_can_edit: "Darf eigene Daten bearbeiten", a_create: "Anlegen", a_created: "{name} ist eingerichtet ✓",
@@ -294,7 +304,12 @@ Object.assign(M.I18N.de, {
 
 const PCSS = `
 :host{ display:block; min-height:100vh; background:var(--c-bg); }
-.app{ max-width:1280px; margin:0 auto; padding:14px 16px 96px; }
+.app{ max-width:1280px; margin:0 auto; padding:14px 16px 96px; transform-origin:50% 35vh;
+  transition:transform .6s var(--spring), filter .45s var(--ease), opacity .45s var(--ease); }
+/* Pop-up offen: der Hintergrund tritt einen Schritt zurück, beim Schließen federt er zurück */
+.app.behind{ transform:scale(.965); filter:blur(2px) saturate(.85); opacity:.92; }
+@keyframes mh-royal{ 0%{ opacity:0; transform:translate3d(-8px,12px,0) scale(.93); filter:blur(9px) }
+  55%{ opacity:1; filter:blur(0) } 100%{ opacity:1; transform:none; filter:none } }
 .top{ display:flex; align-items:center; gap:10px; padding:4px 2px 12px; }
 .top .menu{ padding:9px 12px; font-size:18px; }
 .top .h1{ font-size:22px; font-weight:600; }
@@ -302,7 +317,7 @@ const PCSS = `
 .tab{ padding:8px 15px; font-size:14px; color:var(--c-muted); background:transparent; }
 .tab.on{ background:var(--c-active); color:var(--c-teal); font-weight:600; }
 .layout{ display:flex; gap:14px; align-items:flex-start; }
-.guide{ width:280px; flex:0 0 280px; background:var(--c-surface); border-radius:var(--rad); padding:16px; position:sticky; top:12px; transition:width .3s var(--ease), flex-basis .3s var(--ease); overflow:hidden; }
+.guide{ width:280px; flex:0 0 280px; background:var(--c-surface); border-radius:var(--rad); padding:16px; position:sticky; top:12px; overflow:hidden; }
 .guide.collapsed{ width:52px; flex-basis:52px; padding:12px 8px; }
 .guide.collapsed > .row{ flex-direction:column; align-items:center; gap:4px; }
 .guide.collapsed > .row .spacer{ display:none; }
@@ -337,7 +352,7 @@ const PCSS = `
 .pixels i{ width:11px; height:11px; border-radius:3px; background:var(--c-raise); display:block; }
 .bars{ display:flex; align-items:flex-end; gap:6px; height:110px; }
 .bars > div{ height:100%; display:flex; flex-direction:column; justify-content:flex-end; }
-.bars .b{ border-radius:8px 8px 4px 4px; background:var(--c-teal); min-height:3px; position:relative; transition:height .6s var(--ease); }
+.bars .b{ border-radius:8px 8px 4px 4px; background:var(--c-teal); min-height:3px; position:relative; transform-origin:bottom; animation:mh-growy .55s var(--ease) both; }
 .bars .lb{ font-size:10.5px; color:var(--c-muted); text-align:center; margin-top:4px; }
 .comp{ display:grid; grid-template-columns:minmax(0,1fr) minmax(48px,42%) auto; align-items:center; gap:10px; font-size:13px; margin:7px 0; }
 .comp .clabel{ min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
@@ -488,6 +503,7 @@ canvas.model{ width:100%; height:280px; display:block; border-radius:var(--rad-i
 .dsubadd input{ flex:1; min-width:0; padding:8px 12px; font-size:14px; }
 .lock{ display:grid; place-items:center; align-content:center; min-height:60vh; text-align:center; gap:12px; }
 .lock .sub{ max-width:420px; }
+.ln-row .chip{ flex:0 0 auto; }
 .lock .row{ justify-content:center; flex-wrap:wrap; gap:8px; }
 .lock .lk-ic{ font-size:46px; animation:mh-breathe 4s ease-in-out infinite; display:inline-block; }
 .tab.lk, nav.bottom button.lk{ opacity:.7; }
@@ -510,7 +526,8 @@ canvas.model{ width:100%; height:280px; display:block; border-radius:var(--rad-i
 .fm .pills{ display:flex; gap:6px; flex-wrap:wrap; justify-content:flex-end; }
 .st{ display:inline-flex; align-items:center; gap:5px; padding:5px 10px; border-radius:999px; font-size:12px; background:var(--c-raise); color:var(--c-muted); white-space:nowrap; transition:background .3s var(--ease), color .3s; }
 .st.done{ background:var(--c-active); color:var(--c-teal); font-weight:600; }
-.st.open{ color:var(--c-teal); box-shadow:inset 0 0 0 1.5px color-mix(in srgb, var(--c-teal) 55%, transparent); animation:mh-pulse 2.4s ease-in-out infinite; }
+.st.open{ position:relative; color:var(--c-teal); box-shadow:inset 0 0 0 1.5px color-mix(in srgb, var(--c-teal) 55%, transparent); }
+.st.open::after{ content:""; position:absolute; inset:0; border-radius:inherit; pointer-events:none; box-shadow:0 0 0 5px rgba(47,214,176,.2); opacity:0; animation:mh-ring 2.4s ease-in-out infinite; }
 .st.missed{ background:rgba(245,177,76,.14); color:var(--c-amber); font-weight:600; }
 .st.paused, .st.off{ opacity:.7; }
 @media (max-width:560px){ .fam-list .fm{ grid-template-columns:36px minmax(0,1fr); } .fm .pills{ grid-column:2; justify-content:flex-start; } .fam-list .avatar{ width:36px; height:36px; } }
@@ -804,6 +821,8 @@ class MHPanel extends HTMLElement {
   connectedCallback() { if (this._hass && !this._unsub && this._me) this._subscribe(); }
 
   async boot() {
+    this.watchPopups();
+    this._pageKey = null;
     this.shadowRoot.innerHTML = `<style>${CSS}${PCSS}</style><div class="center" style="min-height:60vh"><div class="spinner"></div></div>`;
     try { this._me = await this.api.call("me"); } catch (e) {
       this.shadowRoot.innerHTML = `<style>${CSS}${PCSS}</style><div class="center" style="min-height:60vh">${esc(this.t("not_loaded"))}</div>`;
@@ -825,7 +844,7 @@ class MHPanel extends HTMLElement {
       if (ev && ev.type === "family" && this.tab !== "family") return;     // Änderung bei jemand anderem
       clearTimeout(this._rt);
       this._rt = setTimeout(() => whenIdle(this, this.shadowRoot, () => {
-        if (!this._sheetOpen && ["today", "family"].includes(this.tab)) this.render(true);
+        if (!this._sheetOpen && ["today", "family"].includes(this.tab)) { this._live = true; this.render(true); }
       }), 700);
     }).catch(() => null);
   }
@@ -887,11 +906,25 @@ class MHPanel extends HTMLElement {
       this.bindShell();
     }
     const main = this.shadowRoot.querySelector(".main");
+    // Echter Seitenwechsel (Tab oder Unterseite)? Nur dann die große Ein-/Ausblende.
+    const pageKey = this.tab + "|" + (this.sub || "") + "|" + (this.tab === "admin" ? this._adminEdit || "" : "");
+    const pageChange = pageKey !== this._pageKey && !this._live;
+    this._pageKey = pageKey;
+    const leaving = pageChange && main.children.length && !main.querySelector(".spinner") ? this.pageOut(main) : null;
     // Bereich gesperrt? Der Server sagt in me.areas, was gerade offen ist.
-    if (areas[this.tab] === false) { this.sub = null; this.lockScreen(main); return; }
+    if (areas[this.tab] === false) { this.sub = null; if (leaving) await leaving; this.lockScreen(main); if (pageChange) this.pageIn(main); return; }
     try {
       const html = this.sub === "dump" ? await this.page_dump() : await this["tab_" + this.tab](quiet);
-      if (html != null) { const restore = keepInputs(main); main.innerHTML = html; this.afterRender(main); restore(main); this.noticeBanner(main); }
+      const live = this._live;
+      this._live = false;
+      if (html != null) {
+        if (leaving) await leaving;
+        const restore = keepInputs(main);
+        main.innerHTML = html; this.afterRender(main, live); restore(main); this.noticeBanner(main);
+        if (live) settle(main);                // Live-Update: nichts fährt neu herein
+        else if (pageChange) this.pageIn(main); // neue Seite: Karten ploppen nacheinander ein
+        else settle(main);                     // gleiche Seite neu gezeichnet: ruhig bleiben
+      }
     } catch (e) {
       if (e && e.code === "locked") {
         main.innerHTML = `<div class="sec wide lock"><div style="font-size:46px">🔒</div><div class="title">${esc(L("pin_title"))}</div><div class="sub">${esc(L("pin_sub"))}</div><button class="primary unl">${esc(L("pin_title"))}</button></div>`;
@@ -907,6 +940,38 @@ class MHPanel extends HTMLElement {
       main.innerHTML = `<div class="sec wide center">${esc(L("error"))}<button class="retry">${esc(L("retry"))}</button></div>`;
       main.querySelector(".retry").addEventListener("click", () => this.render());
     }
+  }
+  /* Seite verlassen: weich ausblenden, leicht kleiner und unscharf */
+  pageOut(main) {
+    if (reduced() || !main.animate) return null;
+    const kids = [...main.children];
+    return Promise.all(kids.map((el, i) => el.animate(
+      [{ opacity: 1, transform: "none", filter: "blur(0)" }, { opacity: 0, transform: "scale(.975)", filter: "blur(5px)" }],
+      { duration: 210, delay: Math.min(i * 12, 60), easing: "cubic-bezier(.4,0,1,1)", fill: "forwards" }).finished.catch(() => {}))).catch(() => {});
+  }
+  /* Neue Seite: Karten von oben links nach unten rechts nacheinander mit Fade, Zoom und Blur */
+  pageIn(main) {
+    if (reduced()) return;
+    const kids = [...main.children].filter((el) => el.nodeType === 1);
+    const box = main.getBoundingClientRect();
+    const order = kids.map((el) => { const r = el.getBoundingClientRect(); return { el, k: (r.top - box.top) + 0.6 * (r.left - box.left) }; })
+      .sort((a, b) => a.k - b.k);
+    order.forEach(({ el }, i) => {
+      const d = Math.min(i * 75, 600);
+      el.style.animation = `mh-royal .68s cubic-bezier(.22,1.12,.36,1) ${d}ms both`;
+      setTimeout(() => { if (el.isConnected) el.style.animation = ""; }, d + 760);   // auch ohne animationend (unsichtbare Elemente)
+    });
+  }
+  /* Pop-ups (Check-in, PIN, Rückfragen): Hintergrund tritt zurück und federt beim Schließen zurück */
+  watchPopups() {
+    if (this._popObs) return;
+    const sync = () => {
+      const open = [...this.shadowRoot.children].some((c) => c.classList && (c.classList.contains("sheet") || c.classList.contains("scrim")));
+      const app = this.shadowRoot.querySelector(".app");
+      if (app) app.classList.toggle("behind", open);
+    };
+    this._popObs = new MutationObserver(sync);
+    this._popObs.observe(this.shadowRoot, { childList: true });
   }
   lockScreen(main) {
     const L = (k, v) => this.t(k, v), me = this._me, areas = me.areas || {};
@@ -976,9 +1041,9 @@ class MHPanel extends HTMLElement {
     g.querySelector("b").textContent = this.guideOpen ? L("guide_title") : "?";
     g.querySelector(".gt").textContent = this.guideOpen ? "‹" : "›";
   }
-  afterRender(root) {
+  afterRender(root, live) {
     attachTips(root);
-    countUp(root);
+    if (!live) countUp(root);
     root.querySelectorAll("[data-act]").forEach((el) => el.addEventListener("click", (ev) => this.onAct(el.dataset.act, el, ev)));
     if (this._bind) { const b = this._bind; this._bind = null; b(root); }
   }
@@ -1021,7 +1086,7 @@ class MHPanel extends HTMLElement {
     const v = d.values || {};
     const out = [];
     let i = 0;
-    const sec = (html, cls = "") => out.push(`<section class="sec rise ${cls}" style="animation-delay:${Math.min(i++ * 50, 400)}ms">${html}</section>`);
+    const sec = (html, cls = "") => out.push(`<section class="sec rise ${cls}" style="animation-delay:${Math.min(i++ * 35, 210)}ms">${html}</section>`);
     // Check-in
     const open = ["morning", "evening"].find((s) => d.status[s] && d.status[s].state === "open");
     const eveDone = d.status.evening && d.status.evening.state === "done";
@@ -1400,7 +1465,7 @@ class MHPanel extends HTMLElement {
     const X = (x) => new Date(x.day + "T12:00").getTime();
     const out = [];
     let i = 0;
-    const sec = (html, cls = "") => out.push(`<section class="sec rise ${cls}" style="animation-delay:${Math.min(i++ * 45, 360)}ms">${html}</section>`);
+    const sec = (html, cls = "") => out.push(`<section class="sec rise ${cls}" style="animation-delay:${Math.min(i++ * 35, 210)}ms">${html}</section>`);
     sec(`<div class="row" style="flex-wrap:wrap"><h3 style="margin:0">✨ ${esc(L("tab_insights"))}</h3><span class="spacer"></span>
       <div class="segs">${[[7, "days7"], [30, "days30"], [90, "days90"], [365, "days365"], [0, "all"]].map(([r, k]) => `<button class="seg ${range === r ? "on" : ""}" data-range="${r}">${esc(L(k))}</button>`).join("")}</div></div>`, "wide");
     // Health ring + Komponenten
@@ -1705,7 +1770,15 @@ class MHPanel extends HTMLElement {
     const dis = (a) => (can(a) ? "" : "disabled");
     const out = [];
     let i = 0;
-    const sec = (html, cls = "") => out.push(`<section class="sec rise ${cls}" style="animation-delay:${Math.min(i++ * 40, 320)}ms">${html}</section>`);
+    const sec = (html, cls = "") => out.push(`<section class="sec rise ${cls}" style="animation-delay:${Math.min(i++ * 30, 180)}ms">${html}</section>`);
+    // Verknüpfte Konten (nur im eigenen Profil): bestätigen, ablehnen, trennen
+    if (!admin && pv.self) {
+      (p.link_pending || []).forEach((x) => sec(`<h3>🔗 ${esc(L("ln_title"))}</h3><div style="line-height:1.5">${esc(L("ln_ask", { name: x.name || x.id }))}</div>
+        <div class="row" style="margin-top:12px;justify-content:flex-end;gap:8px"><button class="ghost" data-lconf="${esc(x.id)}" data-v="0">${esc(L("ln_decline"))}</button>
+        <button class="primary" data-lconf="${esc(x.id)}" data-v="1">${esc(L("ln_accept"))}</button></div>`, "wide notice"));
+      if ((p.linked_users || []).length) sec(`<h3>🔗 ${esc(L("ln_title"))}</h3><div class="hint">${esc(L("ln_own_hint"))}</div>
+        ${p.linked_users.map((x) => `<div class="kv"><div>${esc(x.name || x.id)}</div><button class="ghost danger" data-lrm="${esc(x.id)}" data-name="${esc(x.name || "")}">✕</button></div>`).join("")}`);
+    }
     // Grunddaten
     sec(`<h3>👤 ${esc(L("p_basics"))}</h3>${lockedNote("profile_edit")}
       <div class="${can("profile_edit") ? "" : "locked-field"}">
@@ -1863,6 +1936,14 @@ class MHPanel extends HTMLElement {
   }
   bindProfile(root, pv, admin) {
     const p = pv.profile;
+    const linkAct = async (uid, accept) => {
+      try { Object.assign(pv, await this.call("link_confirm", { user_id: uid, accept })); } catch (e) { toast(this.shadowRoot, this.t("error")); return; }
+      this.rerenderProfile(pv, admin);
+    };
+    root.querySelectorAll("[data-lconf]").forEach((b) => b.addEventListener("click", () => linkAct(b.dataset.lconf, b.dataset.v === "1")));
+    root.querySelectorAll("[data-lrm]").forEach((b) => b.addEventListener("click", async () => {
+      if (await this.confirm(this.t("ln_remove_confirm", { name: b.dataset.name || "" }), this.t("delete"))) linkAct(b.dataset.lrm, false);
+    }));
     const save = (ch, rerender) => this.saveProfile(pv, ch, admin).then(() => { if (rerender) this.rerenderProfile(pv, admin); });
     root.querySelectorAll("[data-p]").forEach((inp) => inp.addEventListener("change", () => {
       let v = inp.value;
@@ -2148,9 +2229,25 @@ class MHPanel extends HTMLElement {
     this._adminPersons = a.persons;
     if (this._adminEdit) {
       const pv = await this.call("profile", { pid: this._adminEdit }, true);
-      return this.adminBackHtml() + this.profileHtml(pv, true) + (this._bindAdminPerson(pv) || "");
+      let users = [];
+      try { users = (await this.call("admin_users", {}, true)).users || []; } catch (e) { /* ältere HA-Version o. Ä. */ }
+      this._linkUsers = users;
+      return this.adminBackHtml() + this.linksHtml(pv, users) + this.profileHtml(pv, true) + (this._bindAdminPerson(pv) || "");
     }
     return this.adminHtml(a);
+  }
+  linksHtml(pv, users) {
+    const L = (k, v) => this.t(k, v), p = pv.profile;
+    const name = (id) => (users.find((u) => u.id === id) || {}).name || id;
+    const free = users.filter((u) => !u.person && !u.pending && u.id !== p.user_id);
+    const row = (x, state) => `<div class="kv ln-row"><div>${esc(x.name || name(x.id))}<div class="why">${esc(L(state === "pending" ? "ln_pending" : "ln_linked"))}</div></div>
+      ${state === "pending" ? `<span class="chip small amber">⏳</span>` : `<span class="chip small teal">🔗</span>`}<button class="ghost danger" data-unlink="${esc(x.id)}" data-name="${esc(x.name || "")}" aria-label="✕">✕</button></div>`;
+    return `<section class="sec wide links"><h3>🔗 ${esc(L("ln_title"))}</h3><div class="hint">${esc(L("ln_hint"))}</div>
+      <div class="kv"><div>${esc(name(p.user_id))}<div class="why">${esc(L("ln_primary"))}</div></div><span class="chip small">★</span></div>
+      ${(p.linked_users || []).map((x) => row(x, "linked")).join("")}${(p.link_pending || []).map((x) => row(x, "pending")).join("")}
+      <div class="row" style="margin-top:10px;gap:8px;flex-wrap:wrap">${free.length ? `<select class="lnsel" style="flex:1;min-width:200px"><option value="">${esc(L("ln_add"))}</option>
+        ${free.map((u) => `<option value="${esc(u.id)}">${esc(u.name)}${u.is_admin ? " · Admin" : ""}</option>`).join("")}</select><button class="primary lnadd">${esc(L("ln_btn"))}</button>`
+        : `<span class="hint">${esc(L("ln_none"))}</span>`}</div></section>`;
   }
   adminBackHtml() {
     const L = (k) => this.t(k);
@@ -2166,6 +2263,21 @@ class MHPanel extends HTMLElement {
     const L = (k, v) => this.t(k, v);
     const p = pv ? pv.profile : (this._adminPersons || []).find((x) => x.profile.id === this._adminEdit).profile;
     root.querySelector(".back").addEventListener("click", () => { this._adminEdit = null; this.render(true); });
+    const lnadd = root.querySelector(".lnadd");
+    if (lnadd) lnadd.addEventListener("click", async () => {
+      const sel = root.querySelector(".lnsel"), uid = sel.value;
+      if (!uid) { shake(sel); return; }
+      try {
+        const r = await this.call("admin_link_user", { pid: p.id, user_id: uid, link: true }, true);
+        toast(this.shadowRoot, r.state === "linked" ? L("ln_done") : L("ln_sent", { name: p.name }));
+      } catch (e) { toast(this.shadowRoot, e && e.code === "has_person" ? L("ln_err_has_person") : L("error")); return; }
+      this.render(true);
+    });
+    root.querySelectorAll("[data-unlink]").forEach((b) => b.addEventListener("click", async () => {
+      if (!(await this.confirm(L("ln_remove_confirm", { name: b.dataset.name || "" }), L("delete")))) return;
+      try { await this.call("admin_link_user", { pid: p.id, user_id: b.dataset.unlink, link: false }, true); } catch (e) { toast(this.shadowRoot, L("error")); return; }
+      this.render(true);
+    }));
     root.querySelector(".delp").addEventListener("click", async () => {
       if (!(await this.confirm(L("a_delete_confirm", { name: p.name }), L("delete")))) return;
       await this.call("admin_delete_person", { pid: p.id }, true);
@@ -2181,7 +2293,7 @@ class MHPanel extends HTMLElement {
     const L = (k, v) => this.t(k, v), lang = this.lang, s = a.settings;
     const out = [];
     let i = 0;
-    const sec = (html, cls = "") => out.push(`<section class="sec rise ${cls}" style="animation-delay:${Math.min(i++ * 40, 320)}ms">${html}</section>`);
+    const sec = (html, cls = "") => out.push(`<section class="sec rise ${cls}" style="animation-delay:${Math.min(i++ * 30, 180)}ms">${html}</section>`);
     const focusUser = this._adminFocus && this._adminFocus.user;
     // Personen
     sec(`<h3>👥 ${esc(L("a_persons"))}</h3>${a.persons.length ? a.persons.map((x) => `<div class="person-row" data-pp="${x.profile.id}">

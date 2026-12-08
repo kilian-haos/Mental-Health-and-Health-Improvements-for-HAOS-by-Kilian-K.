@@ -62,7 +62,7 @@ class FormContext:
     ask_soreness: bool = False
     training_card: dict | None = None
     cycle_enabled: bool = False
-    goals_yesterday: list[dict] = field(default_factory=list)   # [{"id","text"}]
+    goals_yesterday: list[dict] = field(default_factory=list)   # [{"id","text"}] – am Vorabend für heute vorgenommen
     birthdays: list[dict] = field(default_factory=list)
     weight_live: bool = False
     dump_open: list[dict] = field(default_factory=list)   # offene Brain-Dump-Punkte (nur abends)
@@ -91,8 +91,6 @@ def build_form(ctx: FormContext) -> list[Field]:
                 out.append(Field("training_info", INFO, opts=ctx.training_card))
         if m.get("cycle") and ctx.cycle_enabled:
             out += _period_fields()
-        if m.get("goals") and ctx.goals_yesterday:
-            out.append(Field("goals_review", GOALS_REVIEW, opts={"goals": ctx.goals_yesterday}))
         if m.get("brain_dump"):
             out.append(Field("dump", DUMP, opts={"open": []}))
         if m.get("birthday") and ctx.birthdays:
@@ -107,8 +105,11 @@ def build_form(ctx: FormContext) -> list[Field]:
     if m.get("good_bad"):
         out.append(Field("good", TEXTS, True, {"min": 1, "max": 3, "maxlen": MAX_SHORT}))
         out.append(Field("bad", TEXTS, True, {"min": 1, "max": 2, "maxlen": MAX_SHORT}))
+    if m.get("goals") and ctx.goals_yesterday:
+        # erst am Abend weiß man, ob man die Vorsätze für heute geschafft hat
+        out.append(Field("goals_review", GOALS_REVIEW, opts={"goals": ctx.goals_yesterday}))
     if m.get("goals"):
-        out.append(Field("goals", TEXTS, False, {"min": 0, "max": 3, "maxlen": MAX_SHORT}))
+        out.append(Field("goals", TEXTS, False, {"min": 0, "max": 3, "maxlen": MAX_SHORT, "to_dump": bool(m.get("brain_dump"))}))
     if m.get("journal"):
         out.append(Field("journal", TEXT, False, {"maxlen": MAX_TEXT}))
     if m.get("brain_dump"):
@@ -206,6 +207,12 @@ def validate(form: list[Field], data: dict[str, Any]) -> tuple[dict[str, Any], d
                 errors[f.key] = "required"
             continue
         clean[f.key] = v
+    # Vorsätze, die zusätzlich als Brain-Dump-ToDo angelegt werden sollen (nur Texte, die auch Vorsätze sind)
+    gf = next((f for f in form if f.key == "goals" and f.opts.get("to_dump")), None)
+    if gf is not None and clean.get("goals"):
+        todo = [t for t in _texts(data.get("goals_todo"), 3, MAX_SHORT) if t in clean["goals"]]
+        if todo:
+            clean["goals_todo"] = todo
     return clean, errors
 
 

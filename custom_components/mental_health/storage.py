@@ -163,6 +163,9 @@ def normalize_person(raw: dict, pid: str | None = None) -> dict:
         "pin_session_min": int(_num(r.get("pin_session_min"), 1, 1440, DEFAULT_PIN_SESSION_MIN)),
         "cycle_child_allowed": _bool(r.get("cycle_child_allowed"), False),
         "created": r.get("created"),
+        # weitere HA-Konten derselben Person: bestätigt / wartet auf Bestätigung durch die Person
+        "linked_users": _accounts(r.get("linked_users"), r.get("user_id")),
+        "link_pending": _accounts(r.get("link_pending"), r.get("user_id")),
     }
     if child and not p["cycle_child_allowed"]:
         p["modules"]["cycle"] = False
@@ -216,6 +219,15 @@ def normalize_settings(raw: dict | None) -> dict:
                 s[k]["auto"] = "weekly"
             s[k]["keep"] = int(_num(s[k]["keep"], 1, 60, 8))
     return s
+
+
+def _accounts(raw: Any, primary: str | None) -> list[dict]:
+    out, seen = [], {primary}
+    for x in raw if isinstance(raw, list) else []:
+        if isinstance(x, dict) and isinstance(x.get("id"), str) and x["id"] and x["id"] not in seen:
+            seen.add(x["id"])
+            out.append({"id": x["id"], "name": str(x.get("name") or "")[:60]})
+    return out[:5]
 
 
 def migrate_config(old_version: int, data: dict) -> dict:

@@ -232,9 +232,79 @@ class MHRuntime:
         if not user_id:
             return None
         for p in self.persons.values():
-            if p.user_id == user_id:
+            if p.owns(user_id):
                 return p
         return None
+
+    # ================================================================ Verknüpfte Konten
+    async def async_ha_users(self) -> list[dict]:
+        """HA accounts for the admin's link picker (no system users), with the person they belong to."""
+        out = []
+        for u in await self.hass.auth.async_get_users():
+            if getattr(u, "system_generated", False) or not getattr(u, "is_active", True):
+                continue
+            p = self.person_for_user(u.id)
+            pend = next((q.pid for q in self.persons.values() if any(x["id"] == u.id for x in q.profile.get("link_pending") or [])), None)
+            out.append({"id": u.id, "name": u.name or u.id, "is_admin": bool(getattr(u, "is_admin", False)),
+                        "person": p.pid if p else None, "primary": bool(p and p.user_id == u.id), "pending": pend})
+        return sorted(out, key=lambda x: x["name"].lower())
+
+    async def async_link_user(self, pid: str, user_id: str, actor: Any) -> dict:
+        """Admin links another HA account to a person. Active at once when the admin links their own
+        account; otherwise the person confirms it first (admins never get someone else's contents)."""
+        p = self.persons.get(pid)
+        if p is None:
+            raise ValueError("not_found")
+        u = await self.hass.auth.async_get_user(user_id)
+        if u is None or getattr(u, "system_generated", False):
+            raise ValueError("no_user")
+        other = self.person_for_user(user_id)
+        if other is not None:
+            raise ValueError("already_linked" if other.pid == pid else "has_person")
+        if any(any(x["id"] == user_id for x in q.profile.get("link_pending") or []) for q in self.persons.values() if q.pid != pid):
+            raise ValueError("has_person")
+        entry = {"id": user_id, "name": (u.name or user_id)[:60]}
+        actor_id = getattr(actor, "id", None)
+        prof = dict(p.profile)
+        if p.owns(actor_id):
+            prof["linked_users"] = [x for x in prof.get("linked_users") or [] if x["id"] != user_id] + [entry]
+            prof["link_pending"] = [x for x in prof.get("link_pending") or [] if x["id"] != user_id]
+            state = "linked"
+        else:
+            prof["link_pending"] = [x for x in prof.get("link_pending") or [] if x["id"] != user_id] + [entry]
+            state = "pending"
+        self._store_profile(p, prof)
+        self.config["requests"].pop(user_id, None)
+        return {"ok": True, "state": state}
+
+    def unlink_user(self, pid: str, user_id: str) -> None:
+        p = self.persons.get(pid)
+        if p is None:
+            raise ValueError("not_found")
+        prof = dict(p.profile)
+        prof["linked_users"] = [x for x in prof.get("linked_users") or [] if x["id"] != user_id]
+        prof["link_pending"] = [x for x in prof.get("link_pending") or [] if x["id"] != user_id]
+        for k in [k for k, s in self.sessions.items() if s.get("user_id") == user_id]:
+            self.sessions.pop(k, None)        # das getrennte Konto sofort abmelden
+        self._store_profile(p, prof)
+
+    def confirm_link(self, p: Person, user_id: str, accept: bool) -> None:
+        """The person confirms (or declines) a pending link."""
+        prof = dict(p.profile)
+        entry = next((x for x in prof.get("link_pending") or [] if x["id"] == user_id), None)
+        if entry is None:
+            raise ValueError("not_found")
+        prof["link_pending"] = [x for x in prof["link_pending"] if x["id"] != user_id]
+        if accept and self.person_for_user(user_id) is None:
+            prof["linked_users"] = [x for x in prof.get("linked_users") or [] if x["id"] != user_id] + [entry]
+        self._store_profile(p, prof)
+
+    def _store_profile(self, p: Person, prof: dict) -> None:
+        new = normalize_person(prof, p.pid)
+        p.profile.update(new)
+        self.config["persons"][p.pid] = p.profile
+        self.save_config()
+        self._after_structure_change()
 
     def viewer(self, user: Any, admin_tok: str | None = None) -> PM.Viewer:
         """Viewer for the permission matrix. A non-admin with an admin-PIN session counts as admin."""
@@ -313,7 +383,7 @@ class MHRuntime:
                 if k not in changes:
                     continue
                 ok, why = PM.check(viewer, action, rights)
-                if k == "llm_consent" and changes[k] is False and viewer.user_id == p.user_id:
+                if k == "llm_consent" and changes[k] is False and p.owns(viewer.user_id):
                     ok = True        # Widerruf geht immer
                 if not ok:
                     refused[k] = why
@@ -1290,7 +1360,7 @@ class MHRuntime:
         allowed, late = manual_allowed(slot, clock.now, day, clock.today, self.time_rules())
         if self.window_open(p.pid, slot) and day == clock.today:
             allowed, late = True, False
-        form = p.form(slot, clock, self.family_birthdays(p.pid, clock.today), self.extra_signals())
+        form = p.form(slot, clock, self.family_birthdays(p.pid, clock.today), self.extra_signals(), day=day)
         existing = None
         try:
             t = p.vault.texts(day.isoformat()) or {}
@@ -1305,6 +1375,8 @@ class MHRuntime:
                 existing["goals"] = [g["text"] for g in te["goals"]]
             if "period" in n:
                 existing["period"] = {**n["period"], **(te.get("period") or {})}
+        if slot == EVENING and p.day_numbers(day).get("goal_res"):
+            existing = {**(existing or {}), "goals_review": dict(p.day_numbers(day)["goal_res"])}
         return {"slot": slot, "day": day.isoformat(), "allowed": allowed, "late": late,
                 "open": self.window_open(p.pid, slot), "fields": [f.to_dict() for f in form], "existing": existing,
                 "draft": p.vault.get_draft(slot), "child": p.child}
@@ -1737,7 +1809,7 @@ class MHRuntime:
         members = []
         for p in sorted(self.persons.values(), key=lambda x: x.name.lower()):
             members.append({
-                "pid": p.pid, "name": p.name, "picture": self._picture(p), "child": p.child, "me": p.user_id == viewer.user_id,
+                "pid": p.pid, "name": p.name, "picture": self._picture(p), "child": p.child, "me": p.owns(viewer.user_id),
                 "today": {s: self.slot_state(p, today, s, today) for s in (MORNING, EVENING)},
                 "yesterday": {s: self.slot_state(p, yday, s, today) for s in (MORNING, EVENING)},
             })

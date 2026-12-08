@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.4.0 – 2026-12-08
+
+- **Smoother animations**:
+  - Live updates (e.g. from the bed sensor) refresh the page quietly. Cards no longer slide in again and numbers no longer count up again.
+  - Choosing an answer in the check-in no longer re-animates every field.
+  - Pulsing and moving elements use cheap transform/opacity animations. The mood face and the sleep bar follow your finger 1:1, and the guide folds without reflowing the page.
+- **Page changes look polished**: when you switch tabs or open a sub-page, the old page fades out with a slight zoom and blur. The new cards then pop in one after another from top left to bottom right with fade, zoom and blur.
+- **Pop-ups**: while the check-in, PIN field or a question is open, the page behind steps back a little (smaller, slightly blurred) and springs back when it closes.
+- **Intentions**: how today's intentions went is now asked in the **evening** instead of the next morning – in the morning nobody knows yet. Answers already given stay valid. New intentions can **also be added as a to-do** with one tap (no duplicates when you edit the entry again).
+- **Linked accounts**: several Home Assistant accounts can belong to one person (e.g. your everyday account and a separate admin account). Whichever account you are logged in with, you see your own data. In the admin area, open a person → "Linked accounts". Linking your own second account works at once. Linking an account to someone else's person only takes effect once that person confirms it in their profile – so an admin can never get someone else's contents this way. A person can remove a linked account at any time, and each account unlocks its own PIN session.
+- **Renamed**: "Brain dump" is now **"Brain dump to-do"** ("Brain Dump ToDo" in German). Data, entities and settings are unchanged.
+
 ## 1.3.0 – 2026-12-05
 
 - **Fixed: text you were typing disappeared.** Dashboard cards (also the check-in card) and the panel redrew themselves on every live update, about every 2 minutes while a bed sensor is active, and that wiped what you were typing. Now nothing is redrawn while you type or while a check-in has unsaved changes. Cards only reload for your own changes, and half-typed text in the brain dump survives a redraw.

@@ -31,8 +31,9 @@ function check(name, cond, info) {
 // Shadow-DOM-tiefe Suche
 const deep = `(sel) => { const out = []; const walk = (root) => { root.querySelectorAll(sel).forEach((e) => out.push(e)); root.querySelectorAll("*").forEach((e) => { if (e.shadowRoot) walk(e.shadowRoot); }); }; walk(document); return out; }`;
 
-async function open(browser, q, viewport) {
-  const ctx = await browser.newContext({ viewport, deviceScaleFactor: 1, reducedMotion: "reduce" });
+async function open(browser, q, viewport, motion = false) {
+  // Standard: Bewegung reduziert (stabile Tests); für Animations-Prüfungen mit voller Bewegung
+  const ctx = await browser.newContext({ viewport, deviceScaleFactor: 1, reducedMotion: motion ? "no-preference" : "reduce" });
   const page = await ctx.newPage();
   const errs = [];
   page.on("pageerror", (e) => errs.push(String(e.message)));
@@ -64,10 +65,22 @@ const click = (page, sel, i = 0) => page.evaluate(`(() => { const l = (${deep})(
     check(`${lang} today: Optimum sichtbar`, (await text(page, ".chip")).includes("Optimum"));
     check(`${lang} today: Konfetti-Geburtstag/Glücksglas`, (await text(page, "section")).includes(T("Glücksglas", "happiness jar")));
     await page.screenshot({ path: path.join(OUT, `${lang}_today_desktop.png`), fullPage: true });
+    // Live-Update: Seite wird still aktualisiert – nichts fährt neu herein, nichts zählt neu hoch
+    const dashCalls = await page.evaluate(() => window.__calls.filter((c) => c.type === "mental_health/dashboard").length);
+    await page.evaluate(() => window.__push && window.__push({ type: "changed" }));
+    await page.waitForTimeout(880);
+    const anim = await page.evaluate(`(() => { const m = (${deep})(".main")[0]; return m.getAnimations({ subtree: true }).filter((a) => a.effect.getComputedTiming().iterations !== Infinity && a.playState === "running").length; })()`);
+    check(`${lang} today: Live-Update ohne Einblenden`, anim === 0 && (await page.evaluate(() => window.__calls.filter((c) => c.type === "mental_health/dashboard").length)) > dashCalls, `laufend=${anim}`);
+    // Familien-Änderung bei jemand anderem: Heute bleibt, wie es ist
+    const dc2 = await page.evaluate(() => window.__calls.filter((c) => c.type === "mental_health/dashboard").length);
+    await page.evaluate(() => window.__push && window.__push({ type: "family" }));
+    await page.waitForTimeout(900);
+    check(`${lang} today: Familien-Event ignoriert`, (await page.evaluate(() => window.__calls.filter((c) => c.type === "mental_health/dashboard").length)) === dc2);
     // Check-in abends: Pflichtfelder
     await click(page, "button.primary.pulse");
     await page.waitForTimeout(700);
     check(`${lang} checkin: Formular`, (await count(page, "mh-checkin")) === 1);
+    check(`${lang} popup: Hintergrund tritt zurück`, (await count(page, ".app.behind")) === 1);
     check(`${lang} checkin: Regler`, (await count(page, ".slider")) >= 3);
     await click(page, "button.save");
     await page.waitForTimeout(500);
@@ -87,6 +100,16 @@ const click = (page, sel, i = 0) => page.evaluate(`(() => { const l = (${deep})(
     await page.evaluate(`(() => { const p = (${deep})("[data-pain]")[0]; p.value = 4; p.dispatchEvent(new Event("change", { bubbles: true })); })()`);
     await page.waitForTimeout(250);
     await page.screenshot({ path: path.join(OUT, `${lang}_checkin_evening.png`), fullPage: false });
+    // Neu zeichnen nach einer Auswahl: nichts fährt erneut herein
+    check(`${lang} checkin: kein erneutes Einblenden`, (await count(page, "mh-checkin .field.rise")) === 0);
+    // Vorsätze: Prüfung abends, neue optional als ToDo
+    check(`${lang} goals: Prüfung abends`, (await count(page, '[data-goal="g1"]')) === 1);
+    await click(page, '[data-goal="g1"] button[data-v="done"]');
+    await page.evaluate(`(() => { const ins = (${deep})('[data-list="goals"] input'); ins[0].value = "${T("Steuer machen", "Do taxes")}"; ins[0].dispatchEvent(new Event("input", { bubbles: true })); })()`);
+    check(`${lang} goals: ToDo-Schalter`, (await count(page, '[data-todo="0"]')) === 1 && (await count(page, ".todo-t.on")) === 0);
+    await click(page, '[data-todo="0"]');
+    await page.waitForTimeout(200);
+    check(`${lang} goals: ToDo an`, (await count(page, '.todo-t.on[aria-pressed="true"]')) === 1);
     // Brain Dump im Abend-Check-in: mehrere neue Punkte, nur die neuen sichtbar, aufklappbares Abhaken
     await page.evaluate(`(() => { const i = (${deep})(".dinput")[0]; i.focus(); })()`);
     await page.keyboard.type(T("Zahnarzt anrufen", "Call dentist"));
@@ -114,8 +137,11 @@ const click = (page, sel, i = 0) => page.evaluate(`(() => { const l = (${deep})(
     await page.waitForTimeout(900);
     const sub = await page.evaluate(() => { const c = window.__calls.filter((x) => x.type === "mental_health/submit").pop(); return c && c.data.dump; });
     check(`${lang} dump: wird mit gespeichert`, sub && sub.add.length === 2 && sub.done.includes("a") && sub.done.includes("a31"), JSON.stringify(sub));
+    const gsub = await page.evaluate(() => { const c = window.__calls.filter((x) => x.type === "mental_health/submit").pop(); return c && { t: c.data.goals_todo, r: c.data.goals_review, g: c.data.goals }; });
+    check(`${lang} goals: als ToDo gesendet`, gsub && JSON.stringify(gsub.t) === JSON.stringify([T("Steuer machen", "Do taxes")]) && gsub.r.g1 === "done", JSON.stringify(gsub));
     const submits = await page.evaluate(() => window.__calls.filter((c) => c.type === "mental_health/submit").length);
     check(`${lang} checkin: gespeichert`, (await count(page, "mh-checkin")) === 0, `submits=${submits}`);
+    check(`${lang} popup: Hintergrund federt zurück`, (await count(page, ".app.behind")) === 0);
     const drafts = await page.evaluate(() => window.__calls.filter((c) => c.type === "mental_health/draft").length);
     check(`${lang} checkin: Entwurf serverseitig`, drafts >= 0);
     // Brain-Dump-Vorschau + Unterseite
@@ -210,6 +236,25 @@ const click = (page, sel, i = 0) => page.evaluate(`(() => { const l = (${deep})(
     await page.waitForTimeout(500);
     check(`${lang} dump: zurück zu Heute`, (await count(page, ".dprev")) >= 1);
     check(`${lang} today: keine JS-Fehler`, errs.length === 0, errs.join(" ; "));
+    await ctx.close();
+
+    // Seitenwechsel: alte Seite blendet aus, neue Karten ploppen von oben links nach unten rechts ein
+    ({ page, ctx, errs } = await open(browser, `lang=${lang}&user=adult&tab=today`, DESK, true));
+    await page.waitForTimeout(1800);
+    await click(page, '.tab[data-tab="insights"]');
+    await page.waitForTimeout(120);
+    const outAnim = await page.evaluate(`(() => (${deep})(".main")[0].getAnimations({ subtree: false }).length + [...(${deep})(".main")[0].children].filter((c) => c.getAnimations().length).length)()`);
+    check(`${lang} wechsel: alte Seite blendet aus`, outAnim > 0, `anims=${outAnim}`);
+    await page.waitForFunction(`(() => { const m = (${deep})(".main")[0]; return m && [...m.children].some((c) => c.style.animation.includes("mh-royal")); })()`, null, { timeout: 4000 }).catch(() => {});
+    const royal = await page.evaluate(`(() => { const m = (${deep})(".main")[0]; return [...m.children].map((c) => { const r = c.getBoundingClientRect(); return { a: c.style.animation, top: Math.round(r.top), left: Math.round(r.left) }; }); })()`);
+    const withRoyal = royal.filter((x) => x.a.includes("mh-royal"));
+    const delays = withRoyal.map((x) => parseInt((x.a.match(/(\d+)ms/) || [0, 0])[1], 10));
+    const firstTopLeft = withRoyal.length && withRoyal.reduce((a, b) => (b.top + 0.6 * b.left < a.top + 0.6 * a.left ? b : a));
+    check(`${lang} wechsel: Karten ploppen nacheinander ein`, withRoyal.length >= 3 && new Set(delays).size >= 3, JSON.stringify(royal.slice(0, 4)));
+    check(`${lang} wechsel: oben links zuerst`, firstTopLeft && parseInt((firstTopLeft.a.match(/(\d+)ms/) || [0, 0])[1], 10) === 0);
+    await page.waitForTimeout(1600);
+    check(`${lang} wechsel: danach ruhig`, (await page.evaluate(`[...(${deep})(".main")[0].children].filter((c) => c.style.animation).length`)) === 0);
+    check(`${lang} wechsel: keine JS-Fehler`, errs.length === 0, errs.join(" ; "));
     await ctx.close();
 
     // Vortag am Morgen nachtragen
@@ -401,6 +446,16 @@ const click = (page, sel, i = 0) => page.evaluate(`(() => { const l = (${deep})(
     check(`${lang} profile phone: keine JS-Fehler`, errs.length === 0, errs.join(" ; "));
     await ctx.close();
 
+    // Verknüpfung bestätigen (eigenes Profil)
+    ({ page, ctx, errs } = await open(browser, `lang=${lang}&user=adult&tab=profile&lpend=1`, DESK));
+    check(`${lang} link: Bestätigung angeboten`, (await count(page, "[data-lconf]")) === 2);
+    await click(page, '[data-lconf][data-v="1"]');
+    await page.waitForTimeout(700);
+    const lc = await page.evaluate(() => window.__calls.filter((c) => c.type === "mental_health/link_confirm").map((c) => [c.user_id, c.accept]));
+    check(`${lang} link: bestätigt`, JSON.stringify(lc) === JSON.stringify([["u7", true]]) && (await count(page, "[data-lconf]")) === 0 && (await count(page, "[data-lrm]")) === 1, JSON.stringify(lc));
+    check(`${lang} link: keine JS-Fehler`, errs.length === 0, errs.join(" ; "));
+    await ctx.close();
+
     // Kind
     ({ page, ctx, errs } = await open(browser, `lang=${lang}&user=child&tab=today&open=evening`, PHONE));
     await click(page, "button.primary.pulse");
@@ -446,6 +501,13 @@ const click = (page, sel, i = 0) => page.evaluate(`(() => { const l = (${deep})(
     await click(page, "[data-pp]");
     await page.waitForTimeout(900);
     check(`${lang} admin: Person bearbeiten`, (await count(page, ".delp")) === 1);
+    // Konten verknüpfen (z. B. zweites Admin-Konto derselben Person)
+    check(`${lang} link: Abschnitt`, (await count(page, ".links")) === 1 && (await count(page, ".lnsel option")) === 2);
+    await page.evaluate(`(() => { const s = (${deep})(".lnsel")[0]; s.value = "u7"; })()`);
+    await click(page, ".lnadd");
+    await page.waitForTimeout(900);
+    const lk = await page.evaluate(() => window.__calls.filter((c) => c.type === "mental_health/admin_link_user").map((c) => [c.user_id, c.link]));
+    check(`${lang} link: verknüpft`, JSON.stringify(lk) === JSON.stringify([["u7", true]]) && (await count(page, "[data-unlink]")) === 1, JSON.stringify(lk));
     check(`${lang} admin: keine JS-Fehler`, errs.length === 0, errs.join(" ; "));
     await ctx.close();
 

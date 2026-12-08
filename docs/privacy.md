@@ -19,7 +19,7 @@ Nothing personal is written to entities, attributes, the logbook, the recorder o
 - **Admins**: configuration of all persons, the sensors of all persons (needed for automations), the model state without contents. Not: entries, texts, goals, good/bad things, weight history with live tracking, cycle details, personal analyses. The weight profile value is hidden from admins while live tracking is on.
 - **Other family members**: only the family view – who has checked in (done / open / missed, no contents) and averages without names, only when at least *k* people (default 3, minimum 3) have data for that day. Until then the last day that met this stays visible.
 
-Every websocket command that returns contents resolves the person from the logged-in user. There is no parameter to ask for another person's contents and no admin bypass.
+Every websocket command that returns contents resolves the person from the logged-in user (their main account or a confirmed linked account). There is no parameter to ask for another person's contents and no admin bypass. An admin can only link an account to someone else's person after that person confirms it.
 
 ## Personal PIN – the design
 

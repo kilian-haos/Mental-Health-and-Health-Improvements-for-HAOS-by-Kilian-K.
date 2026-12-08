@@ -6,7 +6,7 @@
 const SELF_URL = import.meta.url;
 (() => {
 if (window.__MH) return;
-const VERSION = "1.3.0";
+const VERSION = "1.4.0";
 const DOMAIN = "mental_health";
 const PANEL = "/mental-health";
 
@@ -42,7 +42,7 @@ const I18N = {
     f_pain: "Pain", f_symptoms: "Symptoms (optional)",
     sy_cramps: "Cramps", sy_headache: "Headache", sy_fatigue: "Tiredness", sy_mood: "Mood", sy_bloating: "Bloating",
     sy_back_pain: "Back pain", sy_nausea: "Nausea", sy_tender_breasts: "Tender breasts", sy_acne: "Skin", sy_cravings: "Cravings",
-    f_goals_review: "Yesterday you planned:", gr_done: "done", gr_partly: "partly", gr_not: "not",
+    f_goals_review: "For today you planned:", f_goal_todo: "Also as a to-do", f_goal_todo_on: "Added as a to-do", gr_done: "done", gr_partly: "partly", gr_not: "not",
     f_sleep: "Your night", sleep_confirm: "Confirm", sleep_correct: "Correct", sleep_skip: "Skip",
     sleep_ask: "I'm not quite sure here – does this fit?", sleep_learning: "The model is still learning (night {n} of ~14)",
     sleep_drag: "Drag the ends to correct the times.",
@@ -84,7 +84,7 @@ const I18N = {
     asleep: "asleep", in_bed: "in bed", away: "up", nap: "nap", st_asleep: "Asleep", st_in_bed: "In bed", st_away: "Up",
     st_nap: "Nap", interruptions: "{n} interruptions", latency: "fell asleep after {n} min", conf: "confidence {p} %",
     learning_hint: "Learning", min: "min", h: "h", kg: "kg",
-    dump: "Brain dump", dump_hint: "Whatever is on your mind – optional. Only what you add now is shown here.",
+    dump: "Brain dump to-do", dump_todo_short: "To-do", f_goal_todo_hint: "With “To-do” an intention also lands on your brain dump to-do list.", dump_hint: "Whatever is on your mind – optional. Only what you add now is shown here.",
     dump_ph: "New item …", dump_tick: "Tick off what's done ({n} open)", dump_none_open: "Nothing open – nice.",
     dump_sub: "{d}/{n}", dump_added: "{n} added",
   },
@@ -117,7 +117,7 @@ const I18N = {
     f_pain: "Schmerz", f_symptoms: "Symptome (optional)",
     sy_cramps: "Krämpfe", sy_headache: "Kopfschmerz", sy_fatigue: "Müdigkeit", sy_mood: "Stimmung", sy_bloating: "Blähbauch",
     sy_back_pain: "Rückenschmerz", sy_nausea: "Übelkeit", sy_tender_breasts: "Spannen in der Brust", sy_acne: "Haut", sy_cravings: "Heißhunger",
-    f_goals_review: "Gestern hast du dir vorgenommen:", gr_done: "geschafft", gr_partly: "teilweise", gr_not: "nicht",
+    f_goals_review: "Für heute hattest du dir vorgenommen:", f_goal_todo: "Auch als ToDo", f_goal_todo_on: "Kommt als ToDo dazu", gr_done: "geschafft", gr_partly: "teilweise", gr_not: "nicht",
     f_sleep: "Deine Nacht", sleep_confirm: "Bestätigen", sleep_correct: "Korrigieren", sleep_skip: "Überspringen",
     sleep_ask: "Hier bin ich mir nicht ganz sicher – passt das?", sleep_learning: "Das Modell lernt noch (Nacht {n} von ~14)",
     sleep_drag: "Zieh an den Enden, um die Zeiten zu korrigieren.",
@@ -156,7 +156,7 @@ const I18N = {
     asleep: "schläft", in_bed: "im Bett", away: "wach", nap: "Nickerchen", st_asleep: "Schläft", st_in_bed: "Im Bett", st_away: "Wach",
     st_nap: "Nickerchen", interruptions: "{n} Unterbrechungen", latency: "nach {n} min eingeschlafen", conf: "Konfidenz {p} %",
     learning_hint: "Lernt", min: "min", h: "h", kg: "kg",
-    dump: "Brain Dump", dump_hint: "Was dir durch den Kopf geht – optional. Hier erscheint nur, was du jetzt hinzufügst.",
+    dump: "Brain Dump ToDo", dump_todo_short: "ToDo", f_goal_todo_hint: "Mit „ToDo“ landet ein Vorsatz zusätzlich in deinem Brain Dump ToDo.", dump_hint: "Was dir durch den Kopf geht – optional. Hier erscheint nur, was du jetzt hinzufügst.",
     dump_ph: "Neuer Punkt …", dump_tick: "Erledigtes abhaken ({n} offen)", dump_none_open: "Nichts offen – schön.",
     dump_sub: "{d}/{n}", dump_added: "{n} hinzugefügt",
   },
@@ -271,15 +271,19 @@ button.danger{ color:var(--c-red); }
 .tile .v{ font-size:24px; font-weight:600; margin-top:2px; }
 .big{ font-size:34px; font-weight:600; line-height:1.1; }
 .emoji{ font-size:30px; line-height:1; }
-.rise{ animation:mh-rise .42s var(--ease) both; }
+.rise{ animation:mh-rise .34s var(--ease) both; }
 .fade{ animation:mh-fade .3s var(--ease) both; }
 .pop{ animation:mh-pop .38s var(--spring) both; }
-.pulse{ animation:mh-pulse 2.4s ease-in-out infinite; }
+.pulse{ position:relative; }
+.pulse::after{ content:""; position:absolute; inset:0; border-radius:inherit; pointer-events:none; box-shadow:0 0 0 6px rgba(47,214,176,.22);
+  opacity:0; animation:mh-ring 2.4s ease-in-out infinite; }
 .shake{ animation:mh-shake .42s var(--ease); }
-@keyframes mh-rise{ from{ opacity:0; transform:translateY(10px) } to{ opacity:1; transform:none } }
+@keyframes mh-rise{ from{ opacity:0; transform:translate3d(0,8px,0) } to{ opacity:1; transform:none } }
 @keyframes mh-fade{ from{ opacity:0 } to{ opacity:1 } }
 @keyframes mh-pop{ 0%{ opacity:0; transform:scale(.86) } 100%{ opacity:1; transform:none } }
-@keyframes mh-pulse{ 0%,100%{ box-shadow:0 0 0 0 rgba(47,214,176,.35) } 50%{ box-shadow:0 0 0 9px rgba(47,214,176,0) } }
+@keyframes mh-pulse{ 0%,100%{ opacity:1 } 50%{ opacity:.4 } }
+@keyframes mh-ring{ 0%,100%{ opacity:0 } 50%{ opacity:1 } }
+@keyframes mh-growy{ from{ transform:scaleY(0) } }
 @keyframes mh-shake{ 0%,100%{ transform:none } 20%{ transform:translateX(-7px) } 40%{ transform:translateX(6px) } 60%{ transform:translateX(-4px) } 80%{ transform:translateX(3px) } }
 @keyframes mh-breathe{ 0%,100%{ transform:scale(1); opacity:.9 } 50%{ transform:scale(1.04); opacity:1 } }
 @keyframes mh-spin{ to{ transform:rotate(360deg) } }
@@ -319,7 +323,7 @@ label.lbl{ font-size:13px; color:var(--c-muted); display:block; margin:0 0 6px 2
 .req{ color:var(--c-teal); font-size:13px; }
 /* Regler mit Farbverlauf + Emoji */
 .slider{ position:relative; padding:6px 0 4px; }
-.slider .face{ position:absolute; top:-6px; transform:translateX(-50%); font-size:30px; transition:left .12s var(--ease); pointer-events:none; filter:drop-shadow(0 4px 10px rgba(0,0,0,.3)); }
+.slider .face{ position:absolute; top:-6px; transform:translateX(-50%); font-size:30px; pointer-events:none; filter:drop-shadow(0 4px 10px rgba(0,0,0,.3)); }
 .slider .face.bump{ animation:mh-pop .3s var(--spring); }
 .slider input[type=range]{ -webkit-appearance:none; appearance:none; height:12px; border-radius:6px; padding:0; margin:34px 0 0; border:0; display:block;
   background:linear-gradient(90deg, #ef7b63 0%, #f5b14c 50%, #2fd6b0 100%); opacity:.55; transition:opacity .2s; }
@@ -336,10 +340,16 @@ label.lbl{ font-size:13px; color:var(--c-muted); display:block; margin:0 0 6px 2
 .list-in{ display:flex; gap:8px; margin-bottom:8px; }
 .list-in input{ flex:1; }
 .list-in button{ padding:9px 13px; }
+.todo-t{ flex:0 0 auto; display:inline-flex; align-items:center; gap:7px; padding:0 12px 0 10px !important; font-size:12.5px; color:var(--c-muted); background:var(--c-raise); }
+.todo-t .ck{ width:16px; height:16px; border-radius:5px; border:1.5px solid var(--c-line); display:inline-grid; place-items:center; transition:background .2s var(--ease), border-color .2s var(--ease); }
+.todo-t.on{ background:var(--c-active); color:var(--c-teal); font-weight:600; }
+.todo-t.on .ck{ background:var(--c-teal); border-color:var(--c-teal); }
+.todo-t.on .ck::after{ content:""; width:8px; height:4px; border:2px solid var(--c-ink); border-top:0; border-right:0; transform:translateY(-1px) rotate(-45deg); animation:mh-pop .22s var(--spring); }
+@media (max-width:420px){ .todo-t .tl{ display:none; } }
 .choices{ display:flex; flex-wrap:wrap; gap:8px; }
 /* Schlaf-Zeitleiste */
 .night{ position:relative; height:38px; border-radius:12px; background:var(--c-raise); overflow:hidden; touch-action:none; }
-.night .bar{ position:absolute; top:6px; bottom:6px; border-radius:9px; background:linear-gradient(90deg, rgba(167,139,250,.55), rgba(47,214,176,.7)); transition:left .25s var(--ease), width .25s var(--ease); }
+.night .bar{ position:absolute; top:6px; bottom:6px; border-radius:9px; background:linear-gradient(90deg, rgba(167,139,250,.55), rgba(47,214,176,.7)); }
 .night .gap{ position:absolute; top:6px; bottom:6px; background:var(--c-raise); opacity:.8; border-radius:3px; }
 .night .handle{ position:absolute; top:2px; bottom:2px; width:16px; margin-left:-8px; border-radius:8px; background:#fff; box-shadow:0 2px 8px rgba(0,0,0,.4); cursor:ew-resize; }
 .night .tick{ position:absolute; bottom:0; font-size:10px; color:var(--c-muted); transform:translateX(-50%); }
@@ -563,6 +573,15 @@ function keepInputs(root) {
   return (after) => { if (!after) return; Object.entries(vals).forEach(([k, v]) => { const el = after.querySelector(`[data-keep="${k}"]`); if (el && !el.value) el.value = v; }); };
 }
 
+/* Nach einem stillen Neuzeichnen: alle Einblend-Animationen sofort fertig, Endlos-Animationen laufen weiter */
+function settle(root) {
+  try {
+    if (!root || !root.getAnimations) return;
+    const list = root.host ? root.getAnimations() : root.getAnimations({ subtree: true });     // ShadowRoot oder Element
+    list.forEach((a) => { const t = a.effect && a.effect.getComputedTiming(); if (t && t.iterations !== Infinity) a.finish(); });
+  } catch (e) { /* ältere Browser: dann eben mit Animation */ }
+}
+
 function shake(el) {
   if (!el) return;
   el.classList.remove("shake");
@@ -623,6 +642,7 @@ class MHCheckin extends HTMLElement {
       return;
     }
     this.values = Object.assign({}, this.form.existing || {}, this.form.draft || {});
+    this._shown = false;
     this._err = {};
     this._dump = null;
     this.dirty = false;
@@ -652,7 +672,9 @@ class MHCheckin extends HTMLElement {
     if (!f.allowed) html += `<div class="chip amber" style="margin-bottom:14px">${esc(L("not_allowed"))}</div>`;
     if (f.late) html += `<div class="chip" style="margin-bottom:14px">${esc(L("late"))}</div>`;
     let i = 0;
-    for (const fd of f.fields) html += `<div class="field rise ${this._err[fd.key] ? "err" : ""}" data-key="${fd.key}" style="animation-delay:${Math.min(i++ * 45, 400)}ms">${this.fieldHtml(fd, kid)}</div>`;
+    const intro = !this._shown;
+    this._shown = true;
+    for (const fd of f.fields) html += `<div class="field ${intro ? "rise" : ""} ${this._err[fd.key] ? "err" : ""}" data-key="${fd.key}" style="${intro ? `animation-delay:${Math.min(i++ * 30, 180)}ms` : ""}">${this.fieldHtml(fd, kid)}</div>`;
     html += `<div class="row" style="margin-top:6px"><span class="hint msg"></span><span class="spacer"></span>
       <button class="primary save" ${f.allowed ? "" : "disabled"}>${esc(L("save"))}</button></div></div>`;
     this.shadowRoot.innerHTML = `<style>${CSS}</style>${html}`;
@@ -685,7 +707,11 @@ class MHCheckin extends HTMLElement {
         const ph = fd.key === "good" ? L("f_good_ph") : fd.key === "bad" ? L("f_bad_ph") : L("f_goal_ph");
         const title = fd.key === "good" ? L("f_good") : fd.key === "bad" ? L("f_bad") : L("f_goals");
         return `<div class="q">${fd.key === "good" ? "🌱" : fd.key === "bad" ? "🌧️" : "🎯"} ${esc(title)} ${req}</div>
-          <div data-list="${fd.key}" data-max="${max}">${items.map((t, k) => `<div class="list-in"><input maxlength="${fd.opts.maxlen || 200}" value="${esc(t)}" placeholder="${esc(ph)}" data-i="${k}"></div>`).join("")}</div>
+          <div data-list="${fd.key}" data-max="${max}">${items.map((t, k) => `<div class="list-in"><input maxlength="${fd.opts.maxlen || 200}" value="${esc(t)}" placeholder="${esc(ph)}" data-i="${k}">${fd.opts.to_dump ? (() => {
+            const on = !!(this.values.goals_todo || [])[k];
+            return `<button type="button" class="todo-t ${on ? "on" : ""}" data-todo="${k}" aria-pressed="${on}" title="${esc(L(on ? "f_goal_todo_on" : "f_goal_todo"))}"><span class="ck"></span><span class="tl">${esc(L("dump_todo_short"))}</span></button>`;
+          })() : ""}</div>`).join("")}</div>
+          ${fd.opts.to_dump ? `<div class="hint" style="margin:-2px 2px 6px">${esc(L("f_goal_todo_hint"))}</div>` : ""}
           ${items.length < max ? `<button class="ghost add" data-add="${fd.key}">＋ ${esc(L("add"))}</button>` : ""}`;
       }
       case "text":
@@ -867,6 +893,13 @@ class MHCheckin extends HTMLElement {
         box.closest(".field").classList.remove("err");
       }));
     });
+    R.querySelectorAll("[data-todo]").forEach((b) => b.addEventListener("click", () => {
+      const k = +b.dataset.todo, cur = (this.values.goals_todo || []).slice();
+      cur[k] = !cur[k];
+      this.set("goals_todo", cur);
+      b.classList.toggle("on", !!cur[k]); b.setAttribute("aria-pressed", String(!!cur[k]));
+      b.title = this.t(cur[k] ? "f_goal_todo_on" : "f_goal_todo");
+    }));
     R.querySelectorAll("[data-add]").forEach((b) => b.addEventListener("click", () => {
       const key = b.dataset.add, items = (Array.isArray(this.values[key]) ? this.values[key] : [""]).concat([""]);
       this.values[key] = items; this.render();
@@ -1007,6 +1040,9 @@ class MHCheckin extends HTMLElement {
     const btn = this.shadowRoot.querySelector(".save");
     btn.disabled = true;
     const data = Object.assign({}, this.values);
+    // Vorsätze, die auch als ToDo kommen sollen – vor dem Aufräumen leerer Zeilen zuordnen
+    if (Array.isArray(data.goals) && Array.isArray(data.goals_todo)) data.goals_todo = data.goals.map((g, i) => (data.goals_todo[i] ? String(g).trim() : "")).filter(Boolean);
+    else delete data.goals_todo;
     for (const k of ["good", "bad", "goals"]) if (Array.isArray(data[k])) data[k] = data[k].map((x) => String(x).trim()).filter(Boolean);
     if (data.dump && !(data.dump.add || []).length && !(data.dump.done || []).length && !(data.dump.undone || []).length) delete data.dump;
     try {
@@ -1071,14 +1107,14 @@ class MHBase extends HTMLElement {
     this._unsub = this.api.subscribe((ev) => {
       if (ev && ev.type === "family" && !this.usesFamily) return;      // Änderung bei jemand anderem
       clearTimeout(this._rt);
-      this._rt = setTimeout(() => whenIdle(this, this.shadowRoot, () => this.refresh(true)), 400);
+      this._rt = setTimeout(() => whenIdle(this, this.shadowRoot, () => { this._live = true; this.refresh(true); }), 400);
     }).catch(() => null);
   }
   frame(inner) {
     const title = this._config.title;
     this.shadowRoot.innerHTML = `<style>${CSS}</style><div class="card">${title ? `<div class="title" style="margin-bottom:10px">${esc(title)}</div>` : ""}${inner}</div>`;
     attachTips(this.shadowRoot);
-    countUp(this.shadowRoot);
+    if (this._live) { settle(this.shadowRoot); this._live = false; } else countUp(this.shadowRoot);
   }
   loadingHtml() { return `<div class="center"><div class="spinner"></div></div>`; }
   unlock() {
@@ -1434,6 +1470,6 @@ function loadPanel() {
 window.__MH = { VERSION, DOMAIN, PANEL, I18N, tr, langOf, normLang, esc, clamp, reduced, fmtNum, fmtTime, fmtDate, fmtDur, sign,
   moodEmoji, moodColor, toneColor, WEATHER, CSS, Api, ring, lineChart, smooth, attachTips, countUp, confetti, toast, shake,
   pinDialog, weightTile, protectHtml, nightRow, previewHtml, bindPreview, lsGet, lsSet, MHBase, MHCheckin, loadPanel, ssGet, ssSet,
-  isEditing, whenIdle, keepInputs };
+  isEditing, whenIdle, keepInputs, settle };
 console.info(`%c Mental Health %c ${VERSION} `, "background:#2fd6b0;color:#04130f;border-radius:4px 0 0 4px;padding:2px 6px", "background:#17181c;color:#2fd6b0;border-radius:0 4px 4px 0;padding:2px 6px");
 })();

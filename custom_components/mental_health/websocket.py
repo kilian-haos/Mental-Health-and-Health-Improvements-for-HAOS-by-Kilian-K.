@@ -83,7 +83,7 @@ def _gate(rt: Any, connection: Any, msg: dict) -> bool:
 
 def _own_or_admin(rt: Any, connection: Any, msg: dict, p: Any) -> bool:
     """Own person -> gate; another person -> admin access (sends the error)."""
-    if p.user_id == connection.user.id:
+    if p.owns(connection.user.id):
         return _gate(rt, connection, msg)
     if rt.admin_access(connection.user, msg.get("admin_session")):
         return True
@@ -125,7 +125,7 @@ def async_register(hass: HomeAssistant) -> None:
                 ws_llm, ws_pause, ws_dump, ws_dump_op, ws_admin, ws_admin_unlock, ws_admin_create_person, ws_admin_delete_person,
                 ws_admin_settings, ws_admin_set_pin, ws_admin_reset_pin, ws_backup_create, ws_backup_password,
                 ws_backup_preview, ws_backup_restore, ws_backup_download, ws_backup_delete, ws_admin_llm, ws_admin_dismiss_request,
-                ws_admin_dismiss_notice):
+                ws_admin_dismiss_notice, ws_admin_users, ws_admin_link_user, ws_link_confirm):
         websocket_api.async_register_command(hass, cmd)
 
 
@@ -368,10 +368,10 @@ def _profile_view(rt: Any, v: PM.Viewer, p: Any) -> dict:
     ok_w, why_w = PM.check(v, PM.WEIGHT_VIEW, p.rights)
     if not ok_w:
         prof["weight_kg"] = None
-    if v.user_id != p.user_id:
+    if not p.owns(v.user_id):
         prof.pop("llm_consent", None)
     return {"profile": prof, "rights": PM.rights_map(v, p.rights), "weight_hidden": not ok_w, "weight_why": why_w,
-            "self": v.user_id == p.user_id, "has_pin": rt.keyring.has_pin(p.pid), "picture": rt._picture(p),
+            "self": p.owns(v.user_id), "has_pin": rt.keyring.has_pin(p.pid), "picture": rt._picture(p),
             "age": p.age(rt.clock().today), "missing": p.missing_profile(),
             "notify_services": sorted(f"notify.{s}" for s in (rt.hass.services.async_services().get("notify") or {})),
             "platforms": {t["id"]: rt._platform_of(t) for t in p.profile["targets"]}}
@@ -408,7 +408,7 @@ def ws_profile_update(hass: HomeAssistant, connection: Any, msg: dict) -> None:
     if p is None:
         connection.send_error(msg["id"], ERR_NOT_SET_UP, "Not set up")
         return
-    if v.user_id != p.user_id:
+    if not p.owns(v.user_id):
         if not v.is_admin or not rt.admin_access(connection.user, msg.get("admin_session")):
             connection.send_error(msg["id"], websocket_api.ERR_UNAUTHORIZED, "Not allowed")
             return
@@ -442,7 +442,7 @@ async def ws_test_notification(hass: HomeAssistant, connection: Any, msg: dict) 
         return
     v = _viewer(rt, connection, msg)
     p = rt.persons.get(msg["pid"]) if msg.get("pid") else rt.person_for_user(v.user_id)
-    if p is None or not (v.user_id == p.user_id or v.is_admin):
+    if p is None or not (p.owns(v.user_id) or v.is_admin):
         connection.send_error(msg["id"], websocket_api.ERR_UNAUTHORIZED, "Not allowed")
         return
     if not _own_or_admin(rt, connection, msg, p):
@@ -463,14 +463,14 @@ def ws_sleep_model(hass: HomeAssistant, connection: Any, msg: dict) -> None:
     if p is None:
         connection.send_error(msg["id"], ERR_NOT_SET_UP, "Not set up")
         return
-    own = v.user_id == p.user_id
+    own = p.owns(v.user_id)
     if not own and not v.is_admin:
         connection.send_error(msg["id"], websocket_api.ERR_UNAUTHORIZED, "Not allowed")
         return
     if not _own_or_admin(rt, connection, msg, p):
         return
     # Nächte nur mit der persönlichen Sitzung (die Admin-PIN zeigt nur das Modell)
-    full = own and rt.person_session_ok(p, v.user_id, msg.get("session"))
+    full = own and rt.person_session_ok(p, connection.user.id, msg.get("session"))
     view = p.sleep.view()
     if not full:
         view.pop("history", None)
@@ -955,3 +955,52 @@ def ws_admin_dismiss_notice(hass: HomeAssistant, connection: Any, msg: dict) -> 
         return
     rt.dismiss_notice(msg["notice"])
     connection.send_result(msg["id"], {"ok": True})
+
+
+# ============================================================ Verknüpfte Konten
+@_cmd({vol.Required("type"): f"{DOMAIN}/admin_users"})
+@websocket_api.async_response
+async def ws_admin_users(hass: HomeAssistant, connection: Any, msg: dict) -> None:
+    rt = _admin(hass, connection, msg)
+    if rt:
+        connection.send_result(msg["id"], {"users": await rt.async_ha_users()})
+
+
+@_cmd({vol.Required("type"): f"{DOMAIN}/admin_link_user", vol.Required("pid"): str, vol.Required("user_id"): str,
+       vol.Required("link"): bool})
+@websocket_api.async_response
+async def ws_admin_link_user(hass: HomeAssistant, connection: Any, msg: dict) -> None:
+    """Link another HA account to a person (or remove the link)."""
+    rt = _admin(hass, connection, msg)
+    if rt is None:
+        return
+    try:
+        if msg["link"]:
+            res = await rt.async_link_user(msg["pid"], msg["user_id"], connection.user)
+        else:
+            rt.unlink_user(msg["pid"], msg["user_id"])
+            res = {"ok": True, "state": "removed"}
+    except ValueError as err:
+        connection.send_error(msg["id"], str(err), str(err))
+        return
+    connection.send_result(msg["id"], {**res, "users": await rt.async_ha_users()})
+
+
+@_cmd({vol.Required("type"): f"{DOMAIN}/link_confirm", vol.Required("user_id"): str, vol.Required("accept"): bool})
+@callback
+def ws_link_confirm(hass: HomeAssistant, connection: Any, msg: dict) -> None:
+    """The person confirms or declines an account link – or removes a linked account from their own profile."""
+    rt, p = _own_person(hass, connection, msg, need_unlock=False)
+    if not p or not _gate(rt, connection, msg):
+        return
+    try:
+        if any(x["id"] == msg["user_id"] for x in p.profile.get("link_pending") or []):
+            rt.confirm_link(p, msg["user_id"], msg["accept"])
+        elif not msg["accept"] and any(x["id"] == msg["user_id"] for x in p.profile.get("linked_users") or []):
+            rt.unlink_user(p.pid, msg["user_id"])
+        else:
+            raise ValueError("not_found")
+    except ValueError as err:
+        connection.send_error(msg["id"], str(err), str(err))
+        return
+    connection.send_result(msg["id"], _profile_view(rt, rt.viewer(connection.user, msg.get("admin_session")), p))

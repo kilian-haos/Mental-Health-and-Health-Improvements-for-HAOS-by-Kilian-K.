@@ -54,6 +54,7 @@ class PersonRights:
     can_edit_own: bool = False
     weight_live: bool = False
     llm_child_allowed: bool = False
+    linked: tuple = ()               # weitere HA-Konten derselben Person (bestätigt)
 
 
 def check(viewer: Viewer, action: str, person: PersonRights | None = None) -> tuple[bool, str]:
@@ -63,7 +64,7 @@ def check(viewer: Viewer, action: str, person: PersonRights | None = None) -> tu
         return (True, R_OK) if admin else (False, R_ADMIN_ONLY)
     if person is None:
         return False, R_NOT_SET_UP
-    is_self = bool(viewer.user_id) and viewer.user_id == person.user_id
+    is_self = bool(viewer.user_id) and (viewer.user_id == person.user_id or viewer.user_id in person.linked)
     adult_editor = is_self and not person.child and person.can_edit_own
 
     if action == CONTENT or action == CHECKIN:

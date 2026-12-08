@@ -323,8 +323,22 @@ class FakeUser:
         self.name = name
 
 
+class FakeAuth:
+    """hass.auth: Benutzerverzeichnis (async_get_users / async_get_user)."""
+
+    def __init__(self) -> None:
+        self.users: list = []
+
+    async def async_get_users(self):
+        return list(self.users)
+
+    async def async_get_user(self, uid):
+        return next((u for u in self.users if u.id == uid), None)
+
+
 class FakeHass:
     def __init__(self, language: str = "de") -> None:
+        self.auth = FakeAuth()
         self.config = FakeConfig(language)
         self.states = FakeStates()
         self.bus = FakeBus()

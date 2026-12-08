@@ -90,6 +90,12 @@ class Person:
     def user_id(self) -> str | None:
         return self.profile.get("user_id")
 
+    def owns(self, user_id: str | None) -> bool:
+        """Is this HA account the person (main account or a confirmed linked account)?"""
+        if not user_id:
+            return False
+        return user_id == self.user_id or any(x["id"] == user_id for x in self.profile.get("linked_users") or [])
+
     @property
     def child(self) -> bool:
         return bool(self.profile.get("child"))
@@ -121,7 +127,8 @@ class Person:
     def rights(self) -> PersonRights:
         p = self.profile
         return PersonRights(p.get("user_id"), bool(p.get("child")), bool(p.get("can_edit_own")),
-                            bool(p.get("weight_live")), bool(p.get("llm_child_allowed")))
+                            bool(p.get("weight_live")), bool(p.get("llm_child_allowed")),
+                            tuple(x["id"] for x in p.get("linked_users") or []))
 
     @property
     def birthdate(self) -> Birthdate | None:
@@ -500,8 +507,9 @@ class Person:
 
     # ---------------------------------------------------------- Check-in
     def form(self, slot: str, clock: Clock, family_birthdays: list[dict] | None = None,
-             extra: dict | None = None) -> list[CI.Field]:
+             extra: dict | None = None, day: date | None = None) -> list[CI.Field]:
         today = clock.today
+        day = day or today
         tin = self.training_input(today)
         tst = self.training(today)
         ask = bool(tst) and TR.ask_soreness(tin, slot)
@@ -518,8 +526,8 @@ class Person:
             if ws and ws.trend is not None:
                 wcard = _weight_card(ws)
         goals = []
-        if slot == "morning" and self.mod("goals"):
-            y = (today - timedelta(days=1)).isoformat()
+        if slot == "evening" and self.mod("goals"):
+            y = (day - timedelta(days=1)).isoformat()          # am Vorabend für diesen Tag vorgenommen
             try:
                 t = self.vault.texts(y) if self.vault.has_texts(y) else None
             except Locked:
@@ -549,7 +557,7 @@ class Person:
         """Validate + store a check-in. Returns (errors, info). Requires the text key (unlocked)."""
         if self.vault.tek is None:
             raise Locked()
-        form = form or self.form(slot, clock, family_birthdays)
+        form = form or self.form(slot, clock, family_birthdays, day=day)
         clean, errors = CI.validate(form, data)
         if errors:
             return errors, {}
@@ -605,6 +613,14 @@ class Person:
             self.vault.set_dump(items)
             info["dump_added"] = len(new)
             info["dump_done"] = len(d["done"])
+        if clean.get("goals_todo") and self.mod("brain_dump"):
+            items = self.vault.get_dump()
+            have = {BD.fold(n["text"]) for n, _, _, _ in BD.walk(items) if not n["done"]}
+            texts = [g for g in clean["goals_todo"] if BD.fold(g) not in have]     # nicht doppelt beim Bearbeiten
+            if texts:
+                BD.add(items, texts, ts)
+                self.vault.set_dump(items)
+            info["dump_added"] = info.get("dump_added", 0) + len(texts)
         if late:
             num["late"] = True
         old = n.get(s)

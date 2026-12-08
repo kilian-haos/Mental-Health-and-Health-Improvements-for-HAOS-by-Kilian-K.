@@ -60,7 +60,8 @@ const profile = { id: "p1", person_entity: child ? "person.lena_k" : "person.kil
   schedule: { morning: { mode: "fixed", times: Array(7).fill("07:30"), entity: null, offset_min: 0 }, evening: { mode: "sleep", times: Array(7).fill("21:00"), entity: null, offset_min: 0 }, sleep_gap_min: 20 },
   targets: [{ id: "t1", kind: "service", service: "notify.mobile_app_s25", platform: "auto", name: "s25" }],
   notify: { details: false, remind: true, later: true, persist: true, importance: "high", ios_level: "time-sensitive", weekly: true }, pause: null,
-  llm_child_allowed: false, llm_consent: true, pin_session_min: 30, cycle_child_allowed: false };
+  llm_child_allowed: false, llm_consent: true, pin_session_min: 30, cycle_child_allowed: false,
+  linked_users: [], link_pending: Q.get("lpend") === "1" ? [{ id: "u7", name: "Kilian (Admin)" }] : [] };
 let dumpItems = [
   { id: "a", text: LANG === "de" ? "Umzug planen" : "Plan the move", done: false, created: iso(+today - 20 * DAY), done_at: null, children: [
     { id: "a1", text: LANG === "de" ? "Kartons besorgen" : "Get boxes", done: true, created: iso(+today - 19 * DAY), done_at: null, children: [] },
@@ -136,13 +137,13 @@ const form = (slot) => ({ slot, day: TODAY, allowed: true, late: false, open: tr
     { key: "health", type: "scale10", required: false },
     { key: "soreness", type: "scale3", required: true },
     { key: "training_info", type: "info", required: false, opts: { status: "recommended", overdue: 0, child } },
-    { key: "goals_review", type: "goals_review", required: false, opts: { goals: [{ id: "g1", text: LANG === "de" ? "Früher ins Bett" : "Go to bed earlier" }] } },
     { key: "dump", type: "dump", required: false, opts: { open: [] } },
     { key: "birthday_info", type: "info", required: false, opts: { people: [{ name: "Anna", days: 0, self: false }] } },
   ] : [
     { key: "mood", type: "scale10", required: true }, { key: "energy", type: "scale10", required: false }, { key: "health", type: "scale10", required: false },
     { key: "good", type: "texts", required: true, opts: { min: 1, max: 3, maxlen: 200 } }, { key: "bad", type: "texts", required: true, opts: { min: 1, max: 2, maxlen: 200 } },
-    { key: "goals", type: "texts", required: false, opts: { min: 0, max: 3, maxlen: 200 } }, { key: "journal", type: "text", required: false, opts: { maxlen: 4000 } },
+    { key: "goals_review", type: "goals_review", required: false, opts: { goals: [{ id: "g1", text: LANG === "de" ? "Früher ins Bett" : "Go to bed earlier" }] } },
+    { key: "goals", type: "texts", required: false, opts: { min: 0, max: 3, maxlen: 200, to_dump: !child } }, { key: "journal", type: "text", required: false, opts: { maxlen: 4000 } },
     { key: "dump", type: "dump", required: false, opts: { open: JSON.parse(JSON.stringify(dumpItems.filter((x) => !x.done))) } },
     { key: "trained", type: "yesno", required: true, opts: { types: ["strength", "cardio", "endurance", "mobility", "team", "other"] } },
     ...(child ? [] : [{ key: "weight", type: "number", required: false, opts: { min: 2, max: 400, step: 0.1, unit: "kg", due: "warn" } },
@@ -195,6 +196,9 @@ const areas = () => USER === "new" ? { today: true, insights: false, history: fa
   : { today: !isLocked(), insights: !isLocked(), history: !isLocked(), family: !gateLocked(), profile: !gateLocked(),
       admin: USER === "admin" ? (S.pin ? (S.personal || S.adminSess) : me.admin_access || S.adminSess) : S.adminSess };
 const lockedErr = { code: "locked", message: "Locked" };
+const haUsers = [{ id: "u1", name: "Kilian K", is_admin: true, person: "p1", primary: true, pending: null },
+  { id: "u7", name: "Kilian (Admin)", is_admin: true, person: null, primary: false, pending: null },
+  { id: "u2", name: "Anna K", is_admin: false, person: "p2", primary: true, pending: null }];
 const handlers = {
   me: () => Object.assign(me, { has_pin: S.pin, areas: areas(), notices: S.notice && me.is_admin ? { pin_conflict: { ts: 1, n: 1 } } : {} }),
   dashboard: () => { if (isLocked()) throw lockedErr; return dashboard(); },
@@ -231,6 +235,11 @@ const handlers = {
   },
   lock: () => { S.personal = false; S.adminSess = false; if (USER !== "admin") { me.is_admin = false; me.admin_elevated = false; me.admin_access = false; } return { ok: true }; },
   admin_dismiss_notice: () => { S.notice = false; return { ok: true }; },
+  admin_users: () => ({ users: haUsers }),
+  admin_link_user: (m) => { const u = haUsers.find((x) => x.id === m.user_id); if (m.link) { u.person = "p1"; profile.linked_users = profile.linked_users.concat([{ id: u.id, name: u.name }]); }
+    else { u.person = null; profile.linked_users = profile.linked_users.filter((x) => x.id !== m.user_id); } return { ok: true, state: m.link ? "linked" : "removed", users: haUsers }; },
+  link_confirm: (m) => { const e = profile.link_pending.find((x) => x.id === m.user_id); profile.link_pending = profile.link_pending.filter((x) => x.id !== m.user_id);
+    if (m.accept && e) profile.linked_users = profile.linked_users.concat([e]); return handlers._profile0(); },
   test_notification: () => ({ sent: 1, targets: 1 }),
   sleep_model: () => sleepModel,
   sleep_reset: () => ({ ok: true }),

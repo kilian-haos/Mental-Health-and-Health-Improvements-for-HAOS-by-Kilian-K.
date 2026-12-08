@@ -623,6 +623,100 @@ class Profile(Base):
         self.assertFalse(any(k.startswith("missing_") for k in H.ISSUES))
 
 
+class LinkedAccounts(Base):
+    def setUp(self):
+        super().setUp()
+        self.KILIAN2 = H.FakeUser("u_kilian2", True, "Kilian (Admin)")
+        self.SYS = H.FakeUser("u_sys", True, "Supervisor")
+        self.SYS.system_generated = True
+        self.hass.auth.users = [ADMIN, ANNA, LENA, NEW, self.KILIAN2, self.SYS]
+
+    def test_admin_links_own_second_account_at_once(self):
+        self.evening(self.kilian, 8, journal="GEHEIM Kilian")
+        res = self.aw(self.rt.async_link_user(self.kilian.pid, "u_kilian2", ADMIN))
+        self.assertEqual(res["state"], "linked")
+        self.assertIs(self.rt.person_for_user("u_kilian2"), self.kilian)
+        # mit dem zweiten Konto: eigene Daten, eigene Rechte
+        v = self.rt.viewer(self.KILIAN2)
+        self.assertTrue(PM.allowed(v, PM.CONTENT, self.kilian.rights))
+        self.assertTrue(self.rt.me_payload(self.KILIAN2)["setup"])
+        self.assertEqual(self.rt.me_payload(self.KILIAN2)["pid"], self.kilian.pid)
+        fam = self.rt.family_payload(v)
+        self.assertTrue(next(m for m in fam["status"] if m["pid"] == self.kilian.pid)["me"])
+        # Systemkonten tauchen nicht auf, die Liste kennt die Zuordnung
+        users = self.aw(self.rt.async_ha_users())
+        self.assertNotIn("u_sys", [u["id"] for u in users])
+        self.assertEqual(next(u for u in users if u["id"] == "u_kilian2")["person"], self.kilian.pid)
+        # trennen -> wieder ohne Person, Sitzungen weg
+        self.rt.unlink_user(self.kilian.pid, "u_kilian2")
+        self.assertIsNone(self.rt.person_for_user("u_kilian2"))
+
+    def test_admin_cannot_take_someone_elses_data(self):
+        res = self.aw(self.rt.async_link_user(self.anna.pid, "u_kilian2", ADMIN))
+        self.assertEqual(res["state"], "pending")                     # Anna muss bestätigen
+        self.assertIsNone(self.rt.person_for_user("u_kilian2"))
+        self.assertFalse(PM.allowed(self.rt.viewer(self.KILIAN2), PM.CONTENT, self.anna.rights))
+        self.rt.confirm_link(self.anna, "u_kilian2", False)            # abgelehnt
+        self.assertEqual(self.anna.profile["link_pending"], [])
+        self.assertIsNone(self.rt.person_for_user("u_kilian2"))
+        self.aw(self.rt.async_link_user(self.anna.pid, "u_kilian2", ADMIN))
+        self.rt.confirm_link(self.anna, "u_kilian2", True)             # bestätigt
+        self.assertIs(self.rt.person_for_user("u_kilian2"), self.anna)
+
+    def test_rules(self):
+        with self.assertRaises(ValueError) as cm:                     # gehört schon jemandem
+            self.aw(self.rt.async_link_user(self.kilian.pid, "u_anna", ADMIN))
+        self.assertEqual(str(cm.exception), "has_person")
+        with self.assertRaises(ValueError):
+            self.aw(self.rt.async_link_user(self.kilian.pid, "u_sys", ADMIN))
+        with self.assertRaises(ValueError):
+            self.aw(self.rt.async_link_user(self.kilian.pid, "u_gibtsnicht", ADMIN))
+        self.aw(self.rt.async_link_user(self.anna.pid, "u_kilian2", ADMIN))   # wartet bei Anna
+        with self.assertRaises(ValueError):                           # nicht gleichzeitig woanders
+            self.aw(self.rt.async_link_user(self.kilian.pid, "u_kilian2", ADMIN))
+
+    def test_link_survives_restart_and_pin_unlock_per_account(self):
+        self.aw(self.rt.async_link_user(self.kilian.pid, "u_kilian2", ADMIN))
+        self.aw(self.rt.async_save_all())
+        rt2 = self.make()
+        k2 = rt2.person_for_user("u_kilian2")
+        self.assertIsNotNone(k2)
+        self.aw(rt2.async_set_pin(ADMIN, None, "1357"))
+        rt2.lock_user("u_admin")
+        r = self.aw(rt2.async_unlock(self.KILIAN2, "1357"))
+        self.assertTrue(r["ok"] and r["token"])
+        self.assertTrue(rt2.person_session_ok(k2, "u_kilian2", r["token"]))
+        self.assertFalse(rt2.person_session_ok(k2, "u_admin", r["token"]))      # Sitzung gilt nur für dieses Konto
+
+
+class Intentions(Base):
+    def test_review_in_the_evening_and_as_todo(self):
+        self.kilian.profile["modules"]["goals"] = True
+        self.kilian.profile["modules"]["brain_dump"] = True
+        H.set_now(datetime(2026, 11, 10, 21, 0, tzinfo=H.TZ))
+        res = self.evening(self.kilian, 7, goals=["Früh ins Bett", "Steuer machen"], goals_todo=["Steuer machen"])
+        self.assertTrue(res["ok"], res)
+        self.assertEqual(res["info"]["dump_added"], 1)
+        self.assertEqual([i["text"] for i in self.kilian.vault.get_dump()], ["Steuer machen"])
+        # Morgens keine Prüfung mehr
+        H.set_now(datetime(2026, 11, 11, 7, 30, tzinfo=H.TZ))
+        morning = self.rt.checkin_form(self.kilian, "morning")
+        self.assertNotIn("goals_review", [f["key"] for f in morning["fields"]])
+        # Abends: Vorsätze für heute prüfen
+        H.set_now(datetime(2026, 11, 11, 21, 0, tzinfo=H.TZ))
+        ev = self.rt.checkin_form(self.kilian, "evening")
+        gr = next(f for f in ev["fields"] if f["key"] == "goals_review")
+        self.assertEqual([g["text"] for g in gr["opts"]["goals"]], ["Früh ins Bett", "Steuer machen"])
+        gid = gr["opts"]["goals"][0]["id"]
+        res = self.evening(self.kilian, 8, goals_review={gid: "done"}, goals=["Steuer machen"], goals_todo=["Steuer machen"])
+        self.assertTrue(res["ok"], res)
+        self.assertEqual(len(self.kilian.vault.get_dump()), 1)                # kein doppeltes ToDo
+        self.assertEqual(self.kilian.day_numbers(self.rt.clock().today)["goal_res"], {gid: "done"})
+        # beim erneuten Öffnen vorbelegt
+        ev = self.rt.checkin_form(self.kilian, "evening")
+        self.assertEqual(ev["existing"]["goals_review"], {gid: "done"})
+
+
 class LateEntry(Base):
     def test_yesterday_offered_in_the_morning(self):
         H.set_now(datetime(2026, 11, 11, 21, 0, tzinfo=H.TZ))

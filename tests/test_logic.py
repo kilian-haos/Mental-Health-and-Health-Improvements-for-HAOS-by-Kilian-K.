@@ -217,7 +217,26 @@ class Checkin(unittest.TestCase):
         keys = [f.key for f in form]
         self.assertLess(keys.index("sleep"), keys.index("mood"))
         self.assertIn("soreness", keys)
-        self.assertIn("goals_review", keys)
+        self.assertNotIn("goals_review", keys)             # morgen weiß noch niemand, ob es klappt
+
+    def test_goals_review_in_the_evening_and_todo(self):
+        mods = dict(self.MODS, goals=True, brain_dump=True)
+        form = C.build_form(C.FormContext("evening", mods, goals_yesterday=[{"id": "g1", "text": "früh ins Bett"}]))
+        keys = [f.key for f in form]
+        self.assertLess(keys.index("goals_review"), keys.index("goals"))
+        self.assertTrue(next(f for f in form if f.key == "goals").opts["to_dump"])
+        clean, err = C.validate(form, {"mood": 7, "good": ["a"], "bad": ["b"], "trained": {"done": False},
+                                       "goals_review": {"g1": "done", "x": "done"},
+                                       "goals": ["Steuer machen", "Laufen"], "goals_todo": ["Steuer machen", "fremd"]})
+        self.assertEqual(err, {})
+        self.assertEqual(clean["goals_review"], {"g1": "done"})
+        self.assertEqual(clean["goals_todo"], ["Steuer machen"])
+        # ohne Brain-Dump-Modul keine ToDo-Option
+        form = C.build_form(C.FormContext("evening", dict(mods, brain_dump=False)))
+        self.assertFalse(next(f for f in form if f.key == "goals").opts["to_dump"])
+        clean, _ = C.validate(form, {"mood": 7, "good": ["a"], "bad": ["b"], "trained": {"done": False},
+                                     "goals": ["Laufen"], "goals_todo": ["Laufen"]})
+        self.assertNotIn("goals_todo", clean)
 
     def test_scale_range(self):
         form = C.build_form(C.FormContext("morning", {"mood": True}))
