@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.4.5 – 2026-12-11
+
+- **Fixed: trend lines had gaps when there were only a few days of data.** The line is now always drawn all the way through.
+- **Softer trend lines**: corners at the data points are slightly rounded. The line still runs exactly through every value, never rises above or falls below it, and stays straight in between.
+
 ## 1.4.4 – 2026-12-08
 
 - **Brain dump to-do: "Called off"**: close an item without doing it, only via ⋯ (like "I'm on it").

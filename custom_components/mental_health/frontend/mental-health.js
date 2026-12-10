@@ -6,7 +6,7 @@
 const SELF_URL = import.meta.url;
 (() => {
 if (window.__MH) return;
-const VERSION = "1.4.4";
+const VERSION = "1.4.5";
 const DOMAIN = "mental_health";
 const PANEL = "/mental-health";
 
@@ -460,6 +460,32 @@ function ring(value, max, size, color, label, sub, opts = {}) {
   </svg>`;
 }
 
+/* Linie durch [[x,y],…] mit leicht gerundeten Ecken. Sie läuft exakt durch jeden Datenpunkt und schießt nie
+   über ihn hinaus (monotone Steigungen nach Fritsch-Carlson); Hoch- und Tiefpunkte bleiben, wo sie sind.
+   Kurze Griffe (ROUND) runden nur die Umgebung der Punkte, dazwischen bleibt die Linie fast gerade.
+   -> { d: Pfad, len: Länge, nie kürzer als die echte (sonst bliebe die Linie beim Zeichnen gestrichelt) } */
+const ROUND = 0.24, ROUND_MAX = 13;      // Anteil des Punktabstands, höchstens so viele Einheiten
+function softPath(pts) {
+  const n = pts.length, f = (v) => v.toFixed(1);
+  if (!n) return { d: "", len: 0 };
+  const dx = [], k = [], m = [];
+  for (let i = 0; i < n - 1; i++) { dx[i] = pts[i + 1][0] - pts[i][0]; k[i] = dx[i] > 0 ? (pts[i + 1][1] - pts[i][1]) / dx[i] : 0; }
+  for (let i = 0; i < n; i++) {
+    const a = k[i - 1], b = k[i];
+    if (i === 0) m[i] = b || 0;
+    else if (i === n - 1) m[i] = a;
+    else m[i] = a * b <= 0 ? 0 : (dx[i - 1] + dx[i]) * 3 / ((2 * dx[i] + dx[i - 1]) / a + (dx[i] + 2 * dx[i - 1]) / b);
+  }
+  let d = `M${f(pts[0][0])},${f(pts[0][1])}`, len = 1;
+  for (let i = 0; i < n - 1; i++) {
+    const [x0, y0] = pts[i], [x1, y1] = pts[i + 1], h = Math.min(dx[i] * ROUND, ROUND_MAX);
+    const ax = x0 + h, ay = y0 + m[i] * h, bx = x1 - h, by = y1 - m[i + 1] * h;
+    d += dx[i] > 0 ? `C${f(ax)},${f(ay)} ${f(bx)},${f(by)} ${f(x1)},${f(y1)}` : `L${f(x1)},${f(y1)}`;
+    len += dx[i] > 0 ? Math.hypot(h, m[i] * h) + Math.hypot(bx - ax, by - ay) + Math.hypot(h, m[i + 1] * h) : Math.hypot(x1 - x0, y1 - y0);
+  }
+  return { d, len: Math.ceil(len) };
+}
+
 function lineChart(series, opts = {}) {
   // series: [{points:[{x:Date|num,y}], color, dash, area, band:[{x,lo,hi}]}]
   const W = opts.w || 600, H = opts.h || 170, P = { l: 26, r: 8, t: 10, b: 20 };
@@ -483,8 +509,7 @@ function lineChart(series, opts = {}) {
     if (s.hband) g += `<rect x="${P.l}" width="${W - P.l - P.r}" y="${sy(s.hband[1])}" height="${Math.max(1, sy(s.hband[0]) - sy(s.hband[1]))}" fill="${s.color}" opacity=".09" rx="6"/>`;
     const pts = (s.points || []).filter((p) => p.y != null);
     if (!pts.length) continue;
-    const d = pts.map((p, i) => `${i ? "L" : "M"}${sx(p.x).toFixed(1)},${sy(p.y).toFixed(1)}`).join("");
-    const len = Math.max(50, pts.length * 30);
+    const { d, len } = softPath(pts.map((p) => [sx(p.x), sy(p.y)]));
     if (s.opacity === 0) { if (s.dots) for (const p of pts) g += `<circle class="dot" cx="${sx(p.x).toFixed(1)}" cy="${sy(p.y).toFixed(1)}" r="${s.r || 3}" fill="${p.color || s.color}" data-tip="${esc(p.tip || "")}"/>`; continue; }
     if (s.area) g += `<path d="${d}L${sx(pts[pts.length - 1].x).toFixed(1)},${H - P.b}L${sx(pts[0].x).toFixed(1)},${H - P.b}Z" fill="${s.color}" opacity=".08"/>`;
     g += `<path class="line ${reduced() || s.dash ? "" : "draw"}" d="${d}" stroke="${s.color}" ${s.dash ? `stroke-dasharray="${s.dash}"` : ""} style="--len:${len}" opacity="${s.opacity ?? 1}"/>`;
@@ -1529,7 +1554,7 @@ function loadPanel() {
 }
 
 window.__MH = { VERSION, DOMAIN, PANEL, I18N, tr, langOf, normLang, esc, clamp, reduced, fmtNum, fmtTime, fmtDate, fmtDur, sign,
-  moodEmoji, moodColor, toneColor, WEATHER, CSS, Api, ring, lineChart, smooth, attachTips, countUp, confetti, toast, shake,
+  moodEmoji, moodColor, toneColor, WEATHER, CSS, Api, ring, lineChart, softPath, smooth, attachTips, countUp, confetti, toast, shake,
   pinDialog, weightTile, protectHtml, nightRow, previewHtml, bindPreview, lsGet, lsSet, MHBase, MHCheckin, loadPanel, ssGet, ssSet,
   isEditing, whenIdle, keepInputs, settle };
 console.info(`%c Mental Health %c ${VERSION} `, "background:#2fd6b0;color:#04130f;border-radius:4px 0 0 4px;padding:2px 6px", "background:#17181c;color:#2fd6b0;border-radius:0 4px 4px 0;padding:2px 6px");

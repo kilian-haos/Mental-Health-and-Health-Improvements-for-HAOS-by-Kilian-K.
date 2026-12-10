@@ -317,6 +317,28 @@ const click = (page, sel, i = 0) => page.evaluate(`(() => { const l = (${deep})(
     check(`${lang} schnell: keine JS-Fehler`, errs.length === 0, errs.join(" ; "));
     await ctx.close();
 
+    // Verlaufslinien: durchgehend (auch bei wenigen Tagen), weiche Ecken, exakt durch jeden Punkt, nie darüber hinaus
+    ({ page, ctx, errs } = await open(browser, `lang=${lang}&user=adult&tab=today`, DESK, true));
+    const lines = await page.evaluate(() => [[5], [6, 7], [6, 7, 5.5, 8, 7, 7.5, 8], [5, 5, 9, 1, 9, 9, 2, 3, 3, 8], Array.from({ length: 60 }, (_, i) => 5.5 + 4 * Math.sin(i * 1.7))].map((ys) => {
+      const host = document.createElement("div");
+      host.innerHTML = window.__MH.lineChart([{ points: ys.map((y, i) => ({ x: i, y })), color: "#2fd6b0", dots: true }], { y0: 1, y1: 10 });
+      document.body.appendChild(host);
+      const path = host.querySelector("path.line"), L = path.getTotalLength(), dots = [...host.querySelectorAll("circle.dot")].map((c) => [+c.getAttribute("cx"), +c.getAttribute("cy")]);
+      const at = Array.from({ length: 3001 }, (_, i) => { const q = path.getPointAtLength(L * i / 3000); return [q.x, q.y]; });
+      const miss = Math.max(...dots.map((d) => Math.min(...at.map((a) => Math.hypot(a[0] - d[0], a[1] - d[1])))));
+      let over = 0;                                   // Abstand außerhalb des Bereichs zwischen zwei Nachbarpunkten
+      at.forEach(([x, y]) => { const i = Math.max(0, dots.findIndex((d) => d[0] >= x - 0.05)), a = dots[Math.max(0, i - 1)], b = dots[i]; over = Math.max(over, Math.min(a[1], b[1]) - y, y - Math.max(a[1], b[1])); });
+      const r = { n: ys.length, full: parseFloat(path.style.getPropertyValue("--len")) >= L, miss, over, soft: /C/.test(path.getAttribute("d")) };
+      host.remove();
+      return r;
+    }));
+    check(`${lang} linie: durchgehend gezeichnet`, lines.every((l) => l.full), JSON.stringify(lines));
+    check(`${lang} linie: trifft jeden Datenpunkt`, lines.every((l) => l.miss < 0.6), JSON.stringify(lines));
+    check(`${lang} linie: schießt nie über`, lines.every((l) => l.over < 0.3), JSON.stringify(lines));
+    check(`${lang} linie: weiche Ecken`, lines.slice(1).every((l) => l.soft));
+    check(`${lang} linie: keine JS-Fehler`, errs.length === 0, errs.join(" ; "));
+    await ctx.close();
+
     // Vortag am Morgen nachtragen
     ({ page, ctx, errs } = await open(browser, `lang=${lang}&user=adult&tab=today&late=1`, DESK));
     check(`${lang} late: Nachtragen angeboten`, (await count(page, ".late-row button[data-day]")) === 1);
